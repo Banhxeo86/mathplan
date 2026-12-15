@@ -2,7 +2,7 @@
 import { getDB } from './db.js';
 import { $, h, qs, roomPath, fmtTime, sortPlayers, finalRanking, beep, assetExists, unlockAudio } from './common.js';
 import * as C from './content.js';
-import { solidSVG, circleBoard, topGridHTML } from './draw.js';
+import { viewsHTML, landSVG, rotSVG } from './draw.js';
 import { cubeView } from './cubes.js';
 
 const app = $('#app');
@@ -71,7 +71,6 @@ function chips() {
 function liveUpdate(step) {
   if (state.status === 'reveal' && !liveUpdate._busy) { liveUpdate._busy = true; viewKey = ''; render(); liveUpdate._busy = false; return; }
   const c = $('#chips'); if (c) c.replaceWith(chips());
-  const m = $('#livemaze'); if (m && step.kind === 'r4') m.replaceWith(liveMaze(step));
   const ht = $('#hilotable'); if (ht && step.hand) ht.replaceWith(hiloTable(step));
   const lj = $('#lobbyjoin'); if (lj) lj.replaceWith(lobbyJoin());
   const sc = $('#subcount'); if (sc) sc.textContent = `제출 ${Object.keys(answers).length} / ${Object.keys(players).length}`;
@@ -97,8 +96,8 @@ async function intro() {
     h('div', { class: 'logo big' }, 'MATH PLAN'),
     h('div', { class: 'sub', style: { margin: '16px 0 40px' } }, '여섯 개의 단원, 여섯 개의 게임'),
     h('div', { class: 'card', style: { fontSize: '30px', lineHeight: 1.8, textAlign: 'left', maxWidth: '1100px' } },
-      h('div', {}, h('span', { class: 'piece' }), ` 모두 피스 ${settings.startPieces ?? 3}개로 시작합니다.`),
-      h('div', {}, h('span', { class: 'piece' }), ' 미션마다 피스를 얻습니다. 같은 답을 낸 사람과 나눠 갖지 않는 독점 미션도 있습니다.'),
+      h('div', {}, h('span', { class: 'piece' }), ` 모두 피스 ${settings.startPieces ?? 5}개로 시작합니다.`),
+      h('div', {}, h('span', { class: 'piece' }), ' 피스를 경매·베팅에 투자하고, 정확한 수학 계산과 심리전으로 피스를 모읍니다.'),
       h('div', {}, h('span', { class: 'piece' }), ' 탈락은 없습니다. 피스가 0개가 되어도 부활 문제로 돌아올 수 있습니다.'),
       h('div', {}, h('span', { class: 'piece' }), ' 최종 결전이 끝났을 때 피스가 가장 많은 사람이 우승합니다.')));
   coverBg(cov, 'assets/img/bg.jpg');
@@ -129,39 +128,42 @@ function liveView(step) {
   body.append(h('div', { class: 'tv-title' }, step.title), h('div', { class: 'tv-prompt' }, step.prompt), h('div', { class: 'tv-rule' }, step.rule || ''));
   const extra = h('div', { style: { marginTop: '24px' } });
   body.append(extra);
-  if (step.kind === 'r1') {
-    const sl = () => h('span', { class: 'slot', style: { width: '70px', height: '86px' } });
-    const fb = () => h('span', { class: 'fracbox' }, sl(), h('span', { class: 'bar', style: { width: '80px' } }), sl());
-    extra.append(h('div', { class: 'sentence', style: { fontSize: '42px' } }, '나는 오늘부터 ', fb(), ' 시간 동안 ', fb(), ' km를 달릴 거야.', h('div', { style: { fontSize: '36px', lineHeight: 1.4 } }, '그럼 1시간에 몇 km를 달릴 수 있을까?')),
-      h('div', { class: 'tray' }, [2, 3, 4, 5, 6, 7, 8, 9].map(n => h('span', { class: 'ncard' }, String(n)))));
+  if (step.kind === 'r1auc') {
+    const cfg = C.R1_AUCTIONS[step.id];
+    extra.append(h('div', { class: 'auc-grid' }, cfg.cards.map(c =>
+      h('div', { class: 'auc-card' }, h('span', { class: 'badge' }, `카드 ${c.id} · 보상 ${c.reward}피스`), h('div', { class: 'title' }, c.name), h('div', { class: 'desc' }, c.desc)))));
   }
-  if (step.kind === 'r2' || step.grid) {
-    const box = h('div', { class: 'cube3d', style: { height: '46vh', maxWidth: '900px', margin: '0 auto' } });
-    extra.append(box);
-    setTimeout(() => { const cv = cubeView(box, step.grid, { autoRotate: true }); cleanup.push(() => cv.dispose()); });
+  if (step.kind === 'r2view') {
+    extra.append(h('div', { html: viewsHTML(C.R2_PUZZLES[step.id], 54) }));
   }
-  if (step.kind === 'r3') extra.append(h('div', { class: 'dec-expr', style: { fontSize: '90px' } }, '□.□□ ÷ □.□□'), h('div', { class: 'center muted', style: { fontSize: '26px' } }, '0~9 숫자 카드를 한 번씩만'));
-  if (step.kind === 'r4') extra.append(liveMaze(step));
-  if (step.kind === 'r5a') extra.append(h('div', { class: 'row', style: { justifyContent: 'center', gap: '16px' } }, C.CIRCLE_CARDS.map(c => h('div', { class: 'ccard', style: { fontSize: '30px' } }, c.label))));
-  if (step.kind === 'r6a' || step.kind === 'r6b') extra.append(solidCards());
+  if (step.kind === 'r3vault') {
+    extra.append(h('div', { class: 'vault-grid' }, C.R3_VAULTS[step.id].map(v =>
+      h('div', { class: 'vault-card' }, h('div', { class: 'rew' }, `보상 ${v.reward}피스 (N분의 1)`), h('b', { style: { fontSize: '28px' } }, v.name), h('div', { style: { fontSize: '22px', marginTop: '6px' } }, v.q)))));
+  }
+  if (step.kind === 'r4greedy') {
+    const pr = C.R4_PROPS[step.id];
+    const n = Math.max(1, Object.keys(players).length || settings.players || 8);
+    extra.append(h('div', { class: 'card center', style: { maxWidth: '1000px', margin: '0 auto', padding: '26px' } },
+      h('div', { style: { fontSize: '58px', fontWeight: 900, color: 'var(--gold)' } }, pr.eq),
+      h('div', { style: { fontSize: '30px', marginTop: '14px' } }, `공동 상금 ${n * pr.potPerPlayer}피스 · 폭발 한도: 합 ${Math.floor(n * pr.limitPerPlayer)} 이하`)));
+  }
+  if (step.kind === 'r5land') {
+    extra.append(h('div', { class: 'auc-grid' }, C.R5_LANDS[step.id].map(l =>
+      h('div', { class: 'auc-card' }, h('span', { class: 'badge' }, `보상 ${l.reward}피스`), h('div', { html: landSVG(l, 150) }), h('div', { class: 'title' }, l.name), h('div', { class: 'desc' }, l.desc)))));
+  }
+  if (step.kind === 'r6net') {
+    extra.append(h('div', { class: 'row', style: { justifyContent: 'center', gap: '30px', alignItems: 'flex-start' } },
+      h('div', { class: 'card', style: { minWidth: '340px' } }, h('b', { class: 'gold', style: { fontSize: '26px' } }, '밑면 (원)'),
+        C.R6_BASES.map(b => h('div', { style: { fontSize: '24px', marginTop: '10px' } }, `${b.label}: ${b.desc}`))),
+      h('div', { class: 'card', style: { minWidth: '460px' } }, h('b', { class: 'gold', style: { fontSize: '26px' } }, '옆면 (직사각형)'),
+        C.R6_SIDES.map(s => h('div', { style: { fontSize: '24px', marginTop: '10px' } }, `${s.label}: 가로 ${s.w} × 세로 ${s.h} cm (${s.reward ? '보상 ' + s.reward : '불량?'})`)))));
+  }
+  if (step.kind === 'r6rot') {
+    extra.append(h('div', { class: 'center' }, h('div', { html: rotSVG(300) }), h('div', { style: { fontSize: '26px', marginTop: '10px' } }, C.R6_ROT.desc)));
+  }
   if (step.hand) extra.append(hiloTable(step));
   app.append(h('div', { class: 'tv' }, header(step), body, chips()));
   if (state.status === 'locked') app.append(h('div', { class: 'tv-cover', style: { background: 'rgba(10,8,14,.75)' } }, h('div', { class: 'big' }, '마감'), h('div', { class: 'sub' }, '정답 공개를 기다리세요')));
-}
-function solidCards() {
-  return h('div', { class: 'solids', style: { maxWidth: '1300px', margin: '0 auto' } }, C.SOLID_CARDS.map((c, i) => h('div', { class: 'scard', style: { fontSize: '20px' } }, h('div', { html: solidSVG(i, 110) }), h('b', {}, c.no), h('span', {}, c.dims))));
-}
-function liveMaze(step) {
-  const M = C.MAZES[step.maze];
-  const pos = {};
-  for (const [pid, a] of Object.entries(answers)) { if (!a?.pos) continue; const k = a.pos.join(','); (pos[k] = pos[k] || []).push(players[pid]?.num || '?'); }
-  const arrived = Object.entries(answers).filter(([, a]) => a?.arrivedAt).sort((a, b) => a[1].arrivedAt - b[1].arrivedAt).map(([pid]) => players[pid]);
-  return h('div', { id: 'livemaze', class: 'row', style: { alignItems: 'flex-start', justifyContent: 'center', gap: '30px' } },
-    h('div', { class: 'maze', style: { maxWidth: 'none' } }, M.grid.flatMap((row, r) => row.map((s, c) => {
-      const k = `${r},${c}`;
-      return h('div', { class: 'mcell' + (s === 'X' ? ' rock' : s === 'S' ? ' start' : s === 'H' ? ' home' : ''), style: { fontSize: '26px' } }, C.cellLabel(s), pos[k] ? h('div', { class: 'moles' }, pos[k].map(n => h('span', { style: { fontSize: '16px' } }, `🐹${n}`))) : null);
-    }))),
-    h('div', { class: 'card', style: { minWidth: '280px', fontSize: '26px' } }, h('div', { class: 'gold', style: { fontWeight: 900, marginBottom: '8px' } }, '도착 순서'), arrived.length ? arrived.map((p, i) => h('div', {}, `${i + 1}. ${p?.num}번 ${p?.name}`)) : h('div', { class: 'muted' }, '아직 없음')));
 }
 function revealView(step) {
   const body = h('div', { class: 'tv-body', style: { justifyContent: 'flex-start', paddingTop: '10px' } });
@@ -172,37 +174,13 @@ function revealView(step) {
     app.append(h('div', { class: 'tv' }, header(step), body, chips()));
     return;
   }
-  if (step.kind === 'r5a') {
-    const gal = h('div', { class: 'gallery' });
-    for (const [pid, p] of sortPlayers(players)) {
-      const a = answers[pid]; if (!a?.circles) continue;
-      const cv = h('canvas', { width: 880, height: 420 });
-      circleBoard(cv, { cm: 22, circles: a.circles, labels: true });
-      const r = results[pid];
-      gal.append(h('div', {}, cv, h('div', { class: 'cap' }, h('div', { class: 'nm' }, `${p.num}번 ${p.name} `, h('span', { class: 'gold' }, r ? (r.pts > 0 ? `+${r.pts}` : '0') : '')), h('div', { class: 'why' }, r?.why || ''))));
-    }
-    body.append(gal);
-  } else if (step.kind === 'r6a') {
-    body.append(h('div', { class: 'tv-prompt' }, '설명을 모두 받았어요. 다음 단계에서 친구의 설명을 보고 카드를 맞혀 보세요!'), solidCards());
-  } else if (step.kind === 'r6b') {
-    const list = h('div', { class: 'reveal-list', style: { gridTemplateColumns: '1fr' } });
-    db.get(roomPath(code, 'answers/r6a')).then(descs => {
-      for (const [pid, p] of sortPlayers(players)) {
-        const d = descs?.[pid]; const ci = assign.r6?.[pid]; if (!d || ci == null) continue;
-        list.append(h('div', { class: 'it' }, h('div', {}, h('b', {}, `${p.num}번 ${p.name}: `), d.text), h('div', { class: 'pts' }, `${C.SOLID_CARDS[ci].no} ${C.SOLID_CARDS[ci].solid}`)));
-      }
-    });
-    body.append(list);
-  }
   const ranked = sortPlayers(players).map(([pid, p]) => ({ pid, p, r: results[pid], a: answers[pid] })).sort((x, y) => (y.r?.pts || 0) - (x.r?.pts || 0) || x.p.num - y.p.num);
-  if (step.kind !== 'r6a' && step.kind !== 'r5a') {
-    body.append(h('div', { class: 'reveal-list', style: { marginTop: '14px' } }, ranked.map(({ pid, p, r, a }) => {
-      const chk = a ? C.check(step, a, { assign: assign.r5m1?.[pid] }) : null;
-      return h('div', { class: 'it' + (r?.pts > 0 ? ' plus' : '') },
-        h('div', {}, h('b', {}, `${p.num}번 ${p.name}`), h('div', { class: 'why' }, step.kind === 'r5a' || step.kind === 'r6b' ? (r?.why || '') : `${chk?.show || '미제출'}${r?.why ? ' · ' + r.why : ''}`)),
-        h('div', { class: 'pts' }, r ? (r.pts > 0 ? `+${r.pts}` : String(r.pts)) : ''));
-    })));
-  }
+  body.append(h('div', { class: 'reveal-list', style: { marginTop: '14px' } }, ranked.map(({ pid, p, r, a }) => {
+    const chk = a ? C.check(step, a, {}) : null;
+    return h('div', { class: 'it' + (r?.pts > 0 ? ' plus' : '') },
+      h('div', {}, h('b', {}, `${p.num}번 ${p.name}`), h('div', { class: 'why' }, `${chk?.show || '미제출'}${r?.why ? ' · ' + r.why : ''}`)),
+      h('div', { class: 'pts' }, r ? (r.pts > 0 ? `+${r.pts}` : String(r.pts)) : ''));
+  })));
   app.append(h('div', { class: 'tv' }, header(step), body, chips()));
 }
 // ---------- 수식 하이로우 표 ----------

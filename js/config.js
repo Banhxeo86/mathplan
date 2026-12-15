@@ -14,6 +14,6 @@ export const firebaseConfig = {
 // 기본 설정 (교사 대시보드의 설정에서 바꿀 수 있음)
 export const DEFAULTS = {
   players: 8,      // 참가 인원
-  startPieces: 3,  // 시작 피스
+  startPieces: 5,  // 시작 피스
   title: "매스 플랜 6-2"
 };

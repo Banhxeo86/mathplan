@@ -1,10 +1,10 @@
-// 학생 태블릿 화면
+﻿// 학생 태블릿 화면
 import { getDB, isDemo } from './db.js';
 const store = isDemo ? sessionStorage : localStorage;
 import { DEFAULTS } from './config.js';
 import { $, h, qs, roomPath, fmtTime, finalRanking, beep, unlockAudio, toast, bgImage } from './common.js';
 import * as C from './content.js';
-import { solidSVG, circleBoard, topGridHTML, pieceSVG } from './draw.js';
+import { viewsHTML, landSVG, rotSVG } from './draw.js';
 import { cubeView } from './cubes.js';
 
 const app = $('#app');
@@ -171,14 +171,13 @@ function numInput(cls = 'num', mode = 'decimal', val = '') { return h('input', {
 
 function buildStep(step) {
   switch (step.kind) {
-    case 'r1': return viewR1(step);
-    case 'r2': return viewR2(step);
-    case 'r3': return viewR3(step);
-    case 'r4': return viewR4(step);
-    case 'r5a': return viewR5a(step);
-    case 'r5b': return viewR5b(step);
-    case 'r6a': return viewR6a(step);
-    case 'r6b': return viewR6b(step);
+    case 'r1auc': return viewR1Auc(step);
+    case 'r2view': return viewR2View(step);
+    case 'r3vault': return viewR3Vault(step);
+    case 'r4greedy': return viewR4Greedy(step);
+    case 'r5land': return viewR5Land(step);
+    case 'r6net': return viewR6Net(step);
+    case 'r6rot': return viewR6Rot(step);
     case 'revive': return viewRevive(step);
     case 'hiloBet': return viewHiloBet(step);
     case 'hiloBuild': return viewHiloBuild(step);
@@ -186,280 +185,238 @@ function buildStep(step) {
   return { el: h('div') };
 }
 
-// ---------- 수 카드 공통 ----------
-function cardPicker(nSlots, deck, init = []) {
-  const vals = init.length ? init.slice() : Array(nSlots).fill(null);
-  let sel = vals.findIndex(v => v == null); if (sel < 0) sel = 0;
-  const slots = vals.map((_, i) => h('button', { class: 'slot', onclick: () => { if (vals[i] != null) { vals[i] = null; } sel = i; paint(); } }));
-  const cards = deck.map(d => h('button', { class: 'ncard', onclick: () => { vals[sel] = d; const nx = vals.findIndex(v => v == null); sel = nx < 0 ? sel : nx; paint(); beep('tick'); } }, String(d)));
-  const tray = h('div', { class: 'tray' }, cards);
-  function paint() {
-    slots.forEach((s, i) => { s.textContent = vals[i] ?? ''; s.classList.toggle('filled', vals[i] != null); s.classList.toggle('sel', i === sel); });
-    cards.forEach((c, i) => c.classList.toggle('used', vals.includes(deck[i])));
-    api.onChange && api.onChange(vals);
+function betPicker(maxBet, cur, onPick, label = '베팅 피스') {
+  const cap = Math.min(maxBet, Math.max(0, me.pieces || 0));
+  const row = h('div', { class: 'bets', style: { flexWrap: 'wrap', marginTop: '8px' } });
+  for (let i = 0; i <= cap; i++) {
+    const b = h('button', {
+      class: 'bet' + (cur === i ? ' on' : ''),
+      style: { width: '64px', height: '54px', fontSize: '24px' },
+      onclick: () => {
+        onPick(i);
+        [...row.children].forEach((x, idx) => x.classList.toggle('on', idx === i));
+        beep('tick');
+      }
+    }, String(i));
+    row.append(b);
   }
-  const api = { slots, tray, get vals() { return vals.slice(); }, paint };
-  setTimeout(paint);
-  return api;
+  return h('div', { class: 'card center', style: { marginTop: '12px' } },
+    h('div', { style: { fontWeight: 800 } }, `${label} (내 피스 ${me.pieces ?? 0}개, 최대 ${cap}개)`), row);
 }
-const fracBox = (top, bot) => h('span', { class: 'fracbox' }, top, h('span', { class: 'bar' }), bot);
 
-// ---------- R1 ----------
-function viewR1(step) {
-  const d = draft[step.id] || (draft[step.id] = { cards: [], ans: {} });
-  const cp = cardPicker(4, [2, 3, 4, 5, 6, 7, 8, 9], d.cards);
-  cp.onChange = v => d.cards = v;
-  const [s1, s2, s3, s4] = cp.slots;
+// ---------- R1. 단위량 가치 경매 ----------
+function viewR1Auc(step) {
+  const cfg = C.R1_AUCTIONS[step.id];
+  const d = draft[step.id] || (draft[step.id] = { cardId: null, ans: {}, bet: 0 });
+  const grid = h('div', { class: 'auc-grid' });
+  cfg.cards.forEach(c => {
+    const btn = h('button', {
+      class: 'auc-card' + (d.cardId === c.id ? ' on' : ''),
+      onclick: () => { d.cardId = c.id; [...grid.children].forEach(x => x.classList.remove('on')); btn.classList.add('on'); beep('tick'); }
+    }, h('span', { class: 'badge' }, `카드 ${c.id} · 보상 ${c.reward}피스`), h('div', { class: 'title' }, c.name), h('div', { class: 'desc' }, c.desc));
+    grid.append(btn);
+  });
   const w = numInput('num sm', 'numeric', d.ans.w), n = numInput('num sm', 'numeric', d.ans.n), dd = numInput('num sm', 'numeric', d.ans.d);
   [w, n, dd].forEach(x => x.addEventListener('input', () => d.ans = { w: w.value, n: n.value, d: dd.value }));
   const body = h('div', {},
-    h('div', { class: 'sentence' }, '나는 오늘부터 ', fracBox(s1, s2), ' 시간 동안 ', fracBox(s3, s4), ' km를 달릴 거야.'),
-    cp.tray,
-    h('div', { class: 'card', style: { textAlign: 'center', fontSize: '22px' } },
-      h('div', { style: { marginBottom: '10px' } }, '그럼 1시간에 몇 km를 달릴 수 있을까?'),
-      h('div', { class: 'mixed' }, w, h('span', { class: 'fr' }, n, h('span', { class: 'bar' }), dd), ' km'),
-      h('div', { class: 'muted', style: { fontSize: '14px', marginTop: '8px' } }, '자연수만이면 왼쪽 칸만, 진분수면 오른쪽 칸만, 대분수면 모두 쓰세요. 가분수도 돼요.')));
+    grid,
+    h('div', { class: 'card center', style: { fontSize: '20px' } },
+      h('div', { style: { marginBottom: '10px', fontWeight: 800 } }, `고른 카드의 ${cfg.askLabel}`),
+      h('div', { class: 'mixed' }, w, h('span', { class: 'fr' }, n, h('span', { class: 'bar' }), dd), ` ${cfg.unit}`),
+      h('div', { class: 'muted', style: { fontSize: '14px', marginTop: '8px' } }, '자연수면 왼쪽 칸만, 대분수/진분수면 오른쪽 칸까지 쓰세요.')),
+    betPicker(3, d.bet, v => d.bet = v, '입찰 피스'));
   const api = frame(step, body, { onSubmit: () => {
-    if (cp.vals.some(v => v == null)) return toast('수 카드 4장을 모두 놓으세요');
-    if (!w.value && !n.value) return toast('1시간에 달리는 거리를 쓰세요');
-    submit(step, { cards: cp.vals, ans: { w: w.value, n: n.value, d: dd.value } }, api);
+    if (!d.cardId) return toast('입찰할 카드를 고르세요');
+    if (!w.value && !n.value) return toast('계산한 값을 쓰세요');
+    submit(step, { cardId: d.cardId, ans: d.ans, bet: d.bet }, api);
   } });
   return api;
 }
 
-// ---------- R2 ----------
-function viewR2(step) {
-  const d = draft[step.id] || (draft[step.id] = { colors: null, red: null, blue: null });
-  let paintColor = 1, cv = null;
-  const box = h('div', { class: 'cube3d' });
-  const pr = h('button', { class: 'paint pa on always', onclick: () => { paintColor = 1; pr.classList.add('on'); pb.classList.remove('on'); } }, '보라로 칠하기');
-  const pb = h('button', { class: 'paint or always', onclick: () => { paintColor = 2; pb.classList.add('on'); pr.classList.remove('on'); } }, '주황으로 칠하기');
-  const clear = h('button', { class: 'btn small', onclick: () => cv && cv.reset() }, '모두 지우기');
-  const pickRow = (cls, key, label) => {
-    const row = h('div', { class: 'pickrow' }, h('b', { style: { width: '110px' } }, label));
-    C.PIECE_NAMES.forEach(nm => {
-      const inf = C.PIECE_INFO[nm];
-      const b = h('button', { class: `pick piecepick ${cls}${d[key] === nm ? ' on' : ''}`, onclick: () => { d[key] = nm; [...row.querySelectorAll('.pick')].forEach(x => x.classList.toggle('on', x === b)); } },
-        h('span', { html: pieceSVG(inf.view || C.PIECES[nm], inf.color, 54) }), inf.label);
-      row.append(b);
-    });
-    return row;
+// ---------- R2. 삼투영도 추리 & 베팅 ----------
+function viewR2View(step) {
+  const pz = C.R2_PUZZLES[step.id];
+  const d = draft[step.id] || (draft[step.id] = { min: '', max: '', bet: 0, hint: false });
+  const mn = numInput('num sm', 'numeric', d.min), mx = numInput('num sm', 'numeric', d.max);
+  mn.addEventListener('input', () => d.min = mn.value);
+  mx.addEventListener('input', () => d.max = mx.value);
+  const hintBox = h('div', { class: 'cube3d', style: { display: d.hint ? 'block' : 'none', height: '240px', marginTop: '10px' } });
+  let cv = null;
+  const openHint = () => {
+    if (d.hint) return;
+    if ((me.pieces || 0) < 1) return toast('피스가 부족해 힌트를 살 수 없어요');
+    d.hint = true; hintBtn.disabled = true; hintBtn.textContent = '3D 힌트 사용 중 (-1피스)';
+    hintBox.style.display = 'block';
+    cv = cubeView(hintBox, pz.hintGrid, { autoRotate: true });
+    beep('tick');
   };
-  const count = h('div', { class: 'center muted' });
-  const updCount = (cs) => { const r = cs.filter(c => c === 1).length, b = cs.filter(c => c === 2).length; count.textContent = `보라 ${r}개, 주황 ${b}개 (각 4개씩)`; };
+  const hintBtn = h('button', { class: 'btn', disabled: d.hint, onclick: openHint }, d.hint ? '3D 힌트 사용 중 (-1피스)' : '1피스로 3D 힌트 보기');
+  if (d.hint) setTimeout(() => { cv = cubeView(hintBox, pz.hintGrid, { autoRotate: true }); });
   const body = h('div', {},
-    h('div', { class: 'muted center', style: { marginBottom: '6px' } }, '한 손가락으로 끌면 돌아가고, 두 손가락으로 벌리면 커져요. 쌓기나무를 톡 누르면 칠해집니다.'),
-    box, h('div', { class: 'paintbar' }, pr, pb, clear), count,
-    pickRow('r', 'red', '보라 조각은'), pickRow('b', 'blue', '주황 조각은'));
-  setTimeout(() => {
-    cv = cubeView(box, step.grid, { interactive: true, colors: d.colors, paint: () => paintColor, onChange: cs => { d.colors = cs; updCount(cs); } });
-    updCount(cv.colors);
-  });
+    h('div', { class: 'card', html: viewsHTML(pz, 38) }),
+    h('div', { class: 'card center', style: { marginTop: '12px' } }, hintBtn, hintBox),
+    h('div', { class: 'card', style: { marginTop: '12px' } },
+      h('div', { class: 'anslines' }, h('label', {}, '최소 개수', mn, '개'), h('label', {}, '최대 개수', mx, '개'))),
+    betPicker(2, d.bet, v => d.bet = v, '확신 베팅'));
   const api = frame(step, body, {
     onSubmit: () => {
-      const cs = cv.colors;
-      if (cs.filter(c => c === 1).length !== 4 || cs.filter(c => c === 2).length !== 4) return toast('보라 4개, 주황 4개를 칠하세요');
-      if (!d.red || !d.blue) return toast('두 조각을 모두 고르세요');
-      submit(step, { colors: cs, redName: d.red, blueName: d.blue }, api);
+      if (!mn.value || !mx.value) return toast('최소 개수와 최대 개수를 모두 쓰세요');
+      submit(step, { min: mn.value, max: mx.value, bet: d.bet, hint: d.hint }, api);
     },
     dispose: () => cv && cv.dispose()
   });
   return api;
 }
 
-// ---------- R3 ----------
-function viewR3(step) {
-  const d = draft[step.id] || (draft[step.id] = { digits: [], q: '', r: '', q3: '', rd: '' });
-  const cp = cardPicker(6, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], d.digits);
-  cp.onChange = v => d.digits = v;
-  const [a, b, c, e, f, g] = cp.slots;
-  const expr = h('div', { class: 'dec-expr' }, a, h('span', { class: 'dot' }, '.'), b, c, h('span', { style: { margin: '0 14px' } }, '÷'), e, h('span', { class: 'dot' }, '.'), f, g);
-  const inputs = {};
-  const line = (label, k, unit = '') => { inputs[k] = numInput('num', 'decimal', d[k]); inputs[k].addEventListener('input', () => d[k] = inputs[k].value); return h('label', {}, label, inputs[k], unit); };
-  let ans;
-  if (step.mission === 1) ans = h('div', { class: 'anslines' }, line('몫', 'q'));
-  else if (step.mission === 2) ans = h('div', { class: 'anslines' }, line('몫', 'q'), line('남는 수', 'r'));
-  else ans = h('div', { class: 'anslines' }, line('몫 (소수 셋째 자리까지)', 'q3'), line('반올림한 값', 'rd'));
-  const body = h('div', {}, h('div', { class: 'card' }, expr, cp.tray, h('div', { class: 'muted center', style: { fontSize: '14px' } }, '숫자 카드는 한 번씩만 쓸 수 있어요. 칸을 누르면 지워져요. 계산기는 쓰지 않아요.')), h('div', { class: 'card', style: { marginTop: '12px' } }, ans));
-  const api = frame(step, body, { onSubmit: () => {
-    if (cp.vals.some(v => v == null)) return toast('숫자 카드 6장을 모두 놓으세요');
-    const data = { digits: cp.vals };
-    for (const k in inputs) { if (!inputs[k].value) return toast('답을 모두 쓰세요'); data[k] = inputs[k].value; }
-    submit(step, data, api);
-  } });
-  return api;
-}
-
-// ---------- R4 ----------
-function viewR4(step) {
-  const M = C.MAZES[step.maze];
-  const n = M.grid.length;
-  let start; M.grid.forEach((row, r) => row.forEach((s, c) => { if (s === 'S') start = [r, c]; }));
-  const st = draft[step.id] || (draft[step.id] = { pos: start, traps: 0, visited: [start.join(',')], arrivedAt: null, frozenUntil: 0, trapCells: [] });
-  const cells = [];
-  const grid = h('div', { class: 'maze' });
-  M.grid.forEach((row, r) => row.forEach((s, c) => {
-    const b = h('button', { class: 'mcell' + (s === 'X' ? ' rock' : s === 'S' ? ' start' : s === 'H' ? ' home' : ''), onclick: () => tryMove(r, c) }, C.cellLabel(s));
-    cells.push(b); grid.append(b);
-  }));
-  const info = h('div', { class: 'center', style: { fontSize: '20px', margin: '12px 0' } });
-  const freeze = h('div', { class: 'freeze hidden' }, '함정!', h('b', {}, '5'), '비율이 다른 비예요');
-  function paint() {
-    M.grid.forEach((row, r) => row.forEach((s, c) => {
-      const b = cells[r * n + c]; const k = `${r},${c}`;
-      b.classList.toggle('here', st.pos[0] === r && st.pos[1] === c);
-      b.classList.toggle('visited', st.visited.includes(k) && s !== 'S' && s !== 'H');
-      b.classList.toggle('trap', st.trapCells.includes(k));
-      b.querySelector('.mole')?.remove();
-      if (st.pos[0] === r && st.pos[1] === c) b.append(h('span', { class: 'mole' }, '🐹'));
-      if (M.blanks[k] != null && st.visited.includes(k)) b.firstChild.textContent = s.replace('?', String(M.blanks[k])).replace(':', '：');
-    }));
-    info.innerHTML = st.arrivedAt ? '<b class="gold">집에 도착했어요!</b>' : `입구 비 <b class="gold">${M.target}</b> · 함정 ${st.traps}번`;
-  }
-  async function sync() { await db.set(roomPath(code, `answers/${step.id}/${pid}`), { pos: st.pos, traps: st.traps, arrivedAt: st.arrivedAt, t: db.now() }); }
-  async function tryMove(r, c) {
-    if (state.status !== 'open' || st.arrivedAt) return;
-    if (Date.now() < st.frozenUntil) return;
-    if (Math.abs(r - st.pos[0]) + Math.abs(c - st.pos[1]) !== 1) { toast('바로 옆 칸(위, 아래, 왼쪽, 오른쪽)만 갈 수 있어요'); return; }
-    const s = M.grid[r][c];
-    if (s === 'X') { toast('바위는 지나갈 수 없어요'); return; }
-    let blankVal;
-    const k = `${r},${c}`;
-    if (s.includes('?') && !st.visited.includes(k)) {
-      blankVal = await askNumber(`${C.cellLabel(s)} — □에 알맞은 수는?`);
-      if (blankVal == null) return;
-    } else if (s.includes('?')) blankVal = M.blanks[k];
-    if (C.cellOK(step.maze, r, c, blankVal)) {
-      st.pos = [r, c]; if (!st.visited.includes(k)) st.visited.push(k); beep('tick');
-      if (s === 'H') { st.arrivedAt = db.now(); beep('good'); }
+// ---------- R3. 소수 금고 털기 ----------
+function viewR3Vault(step) {
+  const vs = C.R3_VAULTS[step.id];
+  const d = draft[step.id] || (draft[step.id] = { vaultId: null, v1: '', v2: '' });
+  const grid = h('div', { class: 'vault-grid' });
+  const ansWrap = h('div', { class: 'card', style: { marginTop: '12px' } });
+  const renderAns = () => {
+    ansWrap.innerHTML = '';
+    const v = vs.find(x => x.id === d.vaultId);
+    if (!v) { ansWrap.append(h('div', { class: 'muted center' }, '위에서 털 금고를 하나 고르면 비밀번호 문제가 나타납니다.')); return; }
+    const i1 = numInput('num', 'decimal', d.v1);
+    i1.addEventListener('input', () => d.v1 = i1.value);
+    if (v.two) {
+      const i2 = numInput('num', 'decimal', d.v2);
+      i2.addEventListener('input', () => d.v2 = i2.value);
+      ansWrap.append(h('div', { style: { fontSize: '20px', fontWeight: 800, marginBottom: '12px' } }, v.q),
+        h('div', { class: 'anslines' }, h('label', {}, v.l1, i1), h('label', {}, v.l2, i2)));
     } else {
-      st.traps++; if (!st.trapCells.includes(k)) st.trapCells.push(k); beep('bad');
-      st.frozenUntil = Date.now() + 5000; freeze.classList.remove('hidden');
-      const tick = () => { const left = Math.ceil((st.frozenUntil - Date.now()) / 1000); freeze.querySelector('b').textContent = left; if (left > 0) setTimeout(tick, 200); else freeze.classList.add('hidden'); };
-      tick();
+      ansWrap.append(h('div', { style: { fontSize: '20px', fontWeight: 800, marginBottom: '12px' } }, v.q),
+        h('div', { class: 'anslines' }, h('label', {}, '비밀번호', i1, v.unit)));
     }
-    paint(); sync();
-  }
-  const body = h('div', {}, info, grid, freeze);
-  const api = frame(step, body, { noSubmit: true, setStatus: (s) => { if (s === 'open') cells.forEach(b => b.disabled = false); } });
-  paint();
-  if (state.status === 'open') sync();
-  return api;
-}
-function askNumber(title) {
-  return new Promise(res => {
-    const inp = numInput('num', 'decimal');
-    const close = (v) => { m.remove(); res(v); };
-    const m = h('div', { class: 'modal' }, h('div', { class: 'card col center' }, h('h3', {}, title), inp,
-      h('div', { class: 'row', style: { justifyContent: 'center' } }, h('button', { class: 'btn always', onclick: () => close(null) }, '취소'), h('button', { class: 'btn primary always', onclick: () => close(inp.value === '' ? null : inp.value) }, '확인'))));
-    document.body.append(m); inp.focus();
+    api.setStatus(state.status);
+  };
+  vs.forEach(v => {
+    const b = h('button', {
+      class: 'vault-card' + (d.vaultId === v.id ? ' on' : ''),
+      onclick: () => { d.vaultId = v.id; d.v1 = ''; d.v2 = ''; [...grid.children].forEach(x => x.classList.remove('on')); b.classList.add('on'); renderAns(); beep('tick'); }
+    }, h('div', { class: 'rew' }, `보상 ${v.reward}피스 (N분의 1)`), h('b', { style: { fontSize: '22px' } }, v.name));
+    grid.append(b);
   });
+  const body = h('div', {}, grid, ansWrap);
+  const api = frame(step, body, { onSubmit: () => {
+    const v = vs.find(x => x.id === d.vaultId);
+    if (!v) return toast('금고를 하나 고르세요');
+    if (!d.v1 || (v.two && !d.v2)) return toast('비밀번호를 모두 입력하세요');
+    submit(step, { vaultId: d.vaultId, v1: d.v1, v2: d.v2 }, api);
+  } });
+  renderAns();
+  return api;
 }
 
-// ---------- R5 ----------
-const PALETTE = ['#e05555', '#4f8ff0', '#5cc27a', '#f0b43c', '#b46be0', '#38c3c9'];
-function viewR5a(step) {
-  const d = draft[step.id] || (draft[step.id] = { r1: '', r2: '', circles: null });
-  const wrap = h('div', {}, h('div', { class: 'waitbox' }, '카드를 나눠 주는 중…'));
-  let board = null, unsub = null;
-  const api = frame(step, wrap, { onSubmit: () => {
-    if (!d.r1 || !d.r2) return toast('반지름 2개를 쓰세요');
-    submit(step, { r1: d.r1, r2: d.r2, circles: board.state.circles.map(c => ({ x: Math.round(c.x), y: Math.round(c.y), r: c.r, color: c.color })) }, api);
-  }, dispose: () => unsub && unsub() });
-  unsub = db.on(roomPath(code, `assign/r5m1/${pid}`), asg => {
-    if (!asg || wrap.dataset.ready) return; wrap.dataset.ready = 1;
-    const [i1, i2] = asg; const c1 = C.CIRCLE_CARDS[i1], c2 = C.CIRCLE_CARDS[i2];
-    const cvs = h('canvas', { class: 'circboard', width: 880, height: 420 });
-    board = circleBoard(cvs, { interactive: true, cm: 22, circles: d.circles || [{ x: 220, y: 210, r: 0, color: PALETTE[0] }, { x: 620, y: 210, r: 0, color: PALETTE[1] }], onChange: cs => d.circles = cs });
-    const row = (card, k, idx) => {
-      const inp = numInput('num sm', 'decimal', d[k]);
-      inp.addEventListener('input', () => { d[k] = inp.value; const r = Number(inp.value); board.set(idx, { r: r > 0 && r <= 20 ? r : 0 }); d.circles = board.state.circles; });
-      const sw = h('div', { class: 'swatches' }, PALETTE.map(col => { const s = h('button', { class: 'swatch always', style: { background: col }, onclick: () => { board.set(idx, { color: col }); [...sw.children].forEach(x => x.classList.toggle('on', x === s)); } }); return s; }));
-      if (d[k]) board.set(idx, { r: Number(d[k]) || 0 });
-      return h('div', { class: 'row', style: { justifyContent: 'space-between' } }, h('div', { class: 'ccard' }, card.label), h('label', { class: 'row' }, '반지름', inp, 'cm'), sw);
-    };
-    wrap.innerHTML = '';
-    wrap.append(h('div', { class: 'card col' }, row(c1, 'r1', 0), row(c2, 'r2', 1)),
-      h('div', { class: 'muted center', style: { margin: '8px 0' } }, '모눈 1칸은 1 cm예요. 원을 손가락으로 끌어 옮기며 모양을 꾸며 보세요.'), cvs);
-    api.setStatus(state.status);
-  });
-  return api;
-}
-function viewR5b(step) {
-  const d = draft[step.id] || (draft[step.id] = {});
-  const ins = {};
-  const mk = (k, mode) => { ins[k] = numInput('num sm', mode, d[k]); ins[k].addEventListener('input', () => { d[k] = ins[k].value; redraw(); }); return ins[k]; };
-  const cvs = h('canvas', { class: 'circboard', width: 880, height: 300 });
-  const board = circleBoard(cvs, { cm: 14, circles: [{ x: 250, y: 150, r: 0, color: PALETTE[0] }, { x: 620, y: 150, r: 0, color: PALETTE[1] }] });
-  function redraw() { [1, 2].forEach(i => { const r = Number(d['r' + i]); board.set(i - 1, { r: r > 0 && r <= 10 ? r : 0 }); }); }
-  const body = h('div', {}, h('div', { class: 'card' },
-    h('div', { class: 'anslines' }, h('label', {}, '원 1 반지름', mk('r1', 'numeric'), 'cm'), h('label', {}, '원주', mk('c1', 'decimal'), 'cm')),
-    h('div', { class: 'anslines' }, h('label', {}, '원 2 반지름', mk('r2', 'numeric'), 'cm'), h('label', {}, '원주', mk('c2', 'decimal'), 'cm'))), h('div', { style: { marginTop: '10px' } }, cvs));
-  redraw();
+// ---------- R4. 비례식 관문 & 탐욕의 비례배분 ----------
+function viewR4Greedy(step) {
+  const pr = C.R4_PROPS[step.id];
+  const n = Math.max(1, Object.keys(players).length || settings.players || 8);
+  const limit = Math.floor(n * pr.limitPerPlayer), pot = n * pr.potPerPlayer;
+  const d = draft[step.id] || (draft[step.id] = { eqAns: '', share: null });
+  const eqIn = numInput('num sm', 'decimal', d.eqAns);
+  eqIn.addEventListener('input', () => d.eqAns = eqIn.value);
+  const sRow = h('div', { class: 'bets', style: { flexWrap: 'wrap', marginTop: '10px' } });
+  for (let i = 1; i <= 10; i++) {
+    const b = h('button', {
+      class: 'bet' + (d.share === i ? ' on' : ''),
+      style: { width: '58px', height: '54px', fontSize: '24px' },
+      onclick: () => { d.share = i; [...sRow.children].forEach((x, idx) => x.classList.toggle('on', idx + 1 === i)); beep('tick'); }
+    }, String(i));
+    sRow.append(b);
+  }
+  const body = h('div', {},
+    h('div', { class: 'card center' },
+      h('div', { class: 'muted' }, '1단계. 비례식을 풀어야 배분에 참가할 수 있어요'),
+      h('div', { style: { fontSize: '34px', fontWeight: 900, margin: '10px 0', color: 'var(--gold)' } }, pr.eq),
+      h('label', { class: 'row', style: { justifyContent: 'center', fontSize: '22px' } }, '□ =', eqIn)),
+    h('div', { class: 'card center', style: { marginTop: '12px' } },
+      h('div', { style: { fontWeight: 800, fontSize: '20px' } }, `2단계. 공동 상금 ${pot}피스 (폭발 한도: 합 ${limit} 이하)`),
+      h('div', { class: 'muted', style: { marginTop: '4px' } }, '내가 원하는 지분 숫자(1~10)를 고르세요. 합이 한도를 넘으면 전원 0피스!'),
+      sRow));
   const api = frame(step, body, { onSubmit: () => {
-    if (['r1', 'r2', 'c1', 'c2'].some(k => !ins[k].value)) return toast('네 칸을 모두 쓰세요');
-    submit(step, { r1: ins.r1.value, r2: ins.r2.value, c1: ins.c1.value, c2: ins.c2.value }, api);
+    if (!eqIn.value) return toast('비례식의 □ 값을 쓰세요');
+    if (!d.share) return toast('희망 지분 숫자(1~10)를 고르세요');
+    submit(step, { eqAns: eqIn.value, share: d.share }, api);
   } });
   return api;
 }
 
-// ---------- R6 ----------
-function viewR6a(step) {
-  const d = draft[step.id] || (draft[step.id] = { text: '' });
-  const wrap = h('div', {}, h('div', { class: 'waitbox' }, '카드를 나눠 주는 중…'));
-  const okMsg = h('div', { class: 'center', style: { fontSize: '18px', fontWeight: 800, marginTop: '8px' } });
-  const unsubs2 = [];
-  const api = frame(step, h('div', {}, wrap, okMsg), { onSubmit: async () => {
-    const t = d.text.trim(); if (!t) return toast('설명을 쓰세요');
-    await submit(step, { text: t }, api);
-    db.set(roomPath(code, `assign/r6ok/${pid}`), null);
-  }, dispose: () => unsubs2.forEach(u => u()) });
-  unsubs2.push(db.on(roomPath(code, `assign/r6/${pid}`), idx => {
-    if (idx == null || wrap.dataset.ready) return; wrap.dataset.ready = 1;
-    const card = C.SOLID_CARDS[idx];
-    const ta = h('textarea', { class: 'field', placeholder: '예) 밑면이 1개이고 옆면은 굽은 면이야. …' }, d.text);
-    const hints = h('div', { class: 'hints' });
-    const upd = () => {
-      d.text = ta.value; const c = C.checkR6a({ text: ta.value });
-      hints.innerHTML = `<span class="${c.words.length >= 3 ? 'okh' : 'noh'}">보기 낱말 ${c.words.length}개</span><span class="${/\d/.test(ta.value) ? 'okh' : 'noh'}">치수 ${/\d/.test(ta.value) ? '있음' : '없음'}</span>${/원기둥|원뿔/.test(ta.value) ? '<span class="noh">이름을 쓰면 안 돼요!</span>' : ''}`;
-    };
-    ta.addEventListener('input', upd);
-    const words = h('div', { class: 'wordbtns' }, C.WORDS.map(w => h('button', { class: 'pick', onclick: () => { const p = ta.selectionStart ?? ta.value.length; ta.value = ta.value.slice(0, p) + w + ta.value.slice(p); ta.focus(); upd(); } }, w)));
-    wrap.innerHTML = '';
-    wrap.append(h('div', { class: 'row', style: { alignItems: 'stretch' } },
-      h('div', { class: 'card center', style: { minWidth: '220px' } }, h('div', { class: 'muted' }, '나만 보는 카드'), h('div', { html: solidSVG(idx, 160) }), h('b', { class: 'gold', style: { fontSize: '22px' } }, `${card.no} ${card.solid}`), h('div', {}, card.dims)),
-      h('div', { class: 'card col', style: { flex: 1 } }, h('div', { class: 'muted' }, '보기 낱말을 누르면 들어가요'), words, ta, hints)));
-    upd(); api.setStatus(state.status);
-  }));
-  unsubs2.push(db.on(roomPath(code, `assign/r6ok/${pid}`), ok => {
-    okMsg.innerHTML = ok === true ? '<span style="color:var(--green)">선생님이 설명을 확인했어요 ✓</span>' : ok === false ? '<span style="color:var(--red)">선생님이 다시 써 달래요. 고쳐서 다시 제출하세요.</span>' : '';
-  }));
+// ---------- R5. 복합 도형 영토 경매 ----------
+function viewR5Land(step) {
+  const lands = C.R5_LANDS[step.id];
+  const d = draft[step.id] || (draft[step.id] = { landId: null, area: '', bet: 0 });
+  const grid = h('div', { class: 'auc-grid' });
+  lands.forEach(l => {
+    const b = h('button', {
+      class: 'auc-card' + (d.landId === l.id ? ' on' : ''),
+      onclick: () => { d.landId = l.id; [...grid.children].forEach(x => x.classList.remove('on')); b.classList.add('on'); beep('tick'); }
+    }, h('span', { class: 'badge' }, `보상 ${l.reward}피스`), h('div', { html: landSVG(l, 120) }), h('div', { class: 'title' }, l.name), h('div', { class: 'desc' }, l.desc));
+    grid.append(b);
+  });
+  const areaIn = numInput('num', 'decimal', d.area);
+  areaIn.addEventListener('input', () => d.area = areaIn.value);
+  const body = h('div', {},
+    grid,
+    h('div', { class: 'card center' },
+      h('div', { style: { fontWeight: 800, marginBottom: '8px' } }, '고른 땅의 넓이를 계산하세요 (원주율 3.14)'),
+      h('label', { class: 'row', style: { justifyContent: 'center', fontSize: '22px' } }, '넓이', areaIn, 'cm²')),
+    betPicker(3, d.bet, v => d.bet = v, '입찰 피스'));
+  const api = frame(step, body, { onSubmit: () => {
+    if (!d.landId) return toast('입찰할 땅을 고르세요');
+    if (!areaIn.value) return toast('넓이를 입력하세요');
+    submit(step, { landId: d.landId, area: areaIn.value, bet: d.bet }, api);
+  } });
   return api;
 }
-function viewR6b(step) {
-  const d = draft[step.id] || (draft[step.id] = { g: [] });
-  const wrap = h('div', {}, h('div', { class: 'waitbox' }, '친구 설명을 나눠 주는 중…'));
-  let unsub;
-  const api = frame(step, wrap, { onSubmit: () => {
-    const n = wrap.querySelectorAll('.desc').length;
-    if (d.g.filter(x => x != null).length < n) return toast('설명마다 카드를 하나씩 고르세요');
-    submit(step, { g: d.g }, api);
-  }, dispose: () => unsub && unsub() });
-  unsub = db.on(roomPath(code, `assign/r6b/${pid}`), async targets => {
-    if (!targets || wrap.dataset.ready) return; wrap.dataset.ready = 1;
-    wrap.innerHTML = '';
-    if (!targets.length) { wrap.append(h('div', { class: 'waitbox' }, '이번에는 맞힐 설명이 없어요.')); return; }
-    for (let i = 0; i < targets.length; i++) {
-      const a = await db.get(roomPath(code, `answers/r6a/${targets[i]}`));
-      const grid = h('div', { class: 'solids' });
-      C.SOLID_CARDS.forEach((c, j) => {
-        const b = h('button', { class: 'scard' + (d.g[i] === j ? ' on' : ''), onclick: () => { d.g[i] = j; [...grid.children].forEach(x => x.classList.toggle('on', x === b)); } }, h('div', { html: solidSVG(j, 80) }), h('b', {}, c.no), h('span', {}, c.dims));
-        grid.append(b);
-      });
-      wrap.append(h('div', { class: 'card col', style: { marginBottom: '14px' } }, h('b', { class: 'gold' }, `친구 설명 ${i + 1}`), h('div', { class: 'desc' }, a?.text || '(설명 없음)'), grid));
-    }
-    api.setStatus(state.status);
+
+// ---------- R6. 전개도 짝짓기 & 회전체 베팅 ----------
+function viewR6Net(step) {
+  const d = draft[step.id] || (draft[step.id] = { baseId: null, sideId: null });
+  const bCol = h('div', { class: 'net-col' }, h('b', { class: 'gold center' }, '밑면 (원)'));
+  const sCol = h('div', { class: 'net-col' }, h('b', { class: 'gold center' }, '옆면 (직사각형)'));
+  C.R6_BASES.forEach(b => {
+    const btn = h('button', {
+      class: 'auc-card' + (d.baseId === b.id ? ' on' : ''),
+      onclick: () => { d.baseId = b.id; [...bCol.querySelectorAll('button')].forEach(x => x.classList.remove('on')); btn.classList.add('on'); beep('tick'); }
+    }, h('div', { class: 'title' }, b.label), h('div', { class: 'desc' }, b.desc));
+    bCol.append(btn);
   });
+  C.R6_SIDES.forEach(s => {
+    const btn = h('button', {
+      class: 'auc-card' + (d.sideId === s.id ? ' on' : ''),
+      onclick: () => { d.sideId = s.id; [...sCol.querySelectorAll('button')].forEach(x => x.classList.remove('on')); btn.classList.add('on'); beep('tick'); }
+    }, h('span', { class: 'badge' }, s.reward ? `보상 ${s.reward}피스 (N분의 1)` : '불량?'), h('div', { class: 'title' }, s.label), h('div', { class: 'desc' }, `가로 ${s.w} cm × 세로 ${s.h} cm`));
+    sCol.append(btn);
+  });
+  const body = h('div', { class: 'net-wrap' }, bCol, sCol);
+  const api = frame(step, body, { onSubmit: () => {
+    if (d.baseId == null || d.sideId == null) return toast('밑면과 옆면을 하나씩 고르세요');
+    submit(step, { baseId: d.baseId, sideId: d.sideId }, api);
+  } });
+  return api;
+}
+
+function viewR6Rot(step) {
+  const d = draft[step.id] || (draft[step.id] = { solid: null, diam: '', height: '', bet: 0 });
+  const sRow = h('div', { class: 'choices', style: { maxWidth: '600px', margin: '0 auto' } },
+    ['원기둥', '원뿔', '구'].map(nm => {
+      const b = h('button', { class: 'choice' + (d.solid === nm ? ' on' : ''), onclick: () => { d.solid = nm; [...sRow.children].forEach(x => x.classList.toggle('on', x === b)); beep('tick'); } }, nm);
+      return b;
+    }));
+  const di = numInput('num sm', 'decimal', d.diam), hi = numInput('num sm', 'decimal', d.height);
+  di.addEventListener('input', () => d.diam = di.value);
+  hi.addEventListener('input', () => d.height = hi.value);
+  const body = h('div', {},
+    h('div', { class: 'card center' }, h('div', { html: rotSVG(240) }), h('div', { class: 'muted' }, C.R6_ROT.desc)),
+    h('div', { class: 'card', style: { marginTop: '12px' } }, sRow,
+      h('div', { class: 'anslines', style: { marginTop: '14px' } }, h('label', {}, '밑면의 지름', di, 'cm'), h('label', {}, '높이', hi, 'cm'))),
+    betPicker(3, d.bet, v => d.bet = v, '베팅 피스'));
+  const api = frame(step, body, { onSubmit: () => {
+    if (!d.solid || !di.value || !hi.value) return toast('입체도형, 지름, 높이를 모두 입력하세요');
+    submit(step, { solid: d.solid, diam: di.value, height: hi.value, bet: d.bet }, api);
+  } });
   return api;
 }
 
