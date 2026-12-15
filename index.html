@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>매스 플랜 6-2</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="waitbox" style="max-width:760px;margin:0 auto;padding-top:9vh">
+  <div class="logo" style="font-size:72px">MATH PLAN<small>6-2 수학 · 내가 만드는 수학</small></div>
+  <p class="muted" style="font-size:20px;margin:26px 0 40px">6학년 2학기 수학 문제 해결 서바이벌</p>
+  <div class="col" style="max-width:420px;margin:0 auto">
+    <a class="btn primary big" href="student.html" style="text-decoration:none">학생 입장</a>
+    <a class="btn big" href="teacher.html" style="text-decoration:none">교사 대시보드</a>
+  </div>
+  <p id="mode" class="muted" style="margin-top:40px"></p>
+</div>
+<script type="module">
+  import { isDemo } from './js/db.js';
+  document.getElementById('mode').textContent = isDemo
+    ? '데모 모드: Firebase 설정 전이라 같은 컴퓨터의 탭끼리만 연결됩니다.'
+    : '실시간 연결: Firebase';
+</script>
+</body>
+</html>
