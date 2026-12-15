@@ -6,7 +6,7 @@ import { solidSVG, circleBoard, topGridHTML } from './draw.js';
 import { cubeView } from './cubes.js';
 
 const app = $('#app');
-let db, code, state = {}, settings = {}, players = {}, answers = {}, results = {}, assign = {};
+let db, code, state = {}, settings = {}, players = {}, answers = {}, results = {}, assign = {}, meta = {}, hiloBets = {}, betUnsub;
 let viewKey = '', cleanup = [], lastVideoAt = 0, ansUnsub, resUnsub, watchStepId;
 
 unlockAudio();
@@ -18,7 +18,8 @@ async function init() {
   if (await assetExists('assets/img/bg.jpg')) document.body.style.backgroundImage = 'url("assets/img/bg.jpg")';
   db.on(roomPath(code, 'settings'), v => { settings = v || {}; render(); });
   db.on(roomPath(code, 'players'), v => { players = v || {}; render(true); });
-  db.on(roomPath(code, 'assign'), v => { assign = v || {}; });
+  db.on(roomPath(code, 'assign'), v => { assign = v || {}; render(true); });
+  db.on(roomPath(code, 'meta'), v => { meta = v || {}; render(true); });
   db.on(roomPath(code, 'state'), v => {
     state = v || { step: 'lobby', status: 'wait' };
     if (state.video && state.videoAt && state.videoAt > lastVideoAt) { lastVideoAt = state.videoAt; playVideo(state.video); }
@@ -37,6 +38,9 @@ function watch() {
   watchStepId = state.step;
   ansUnsub && ansUnsub(); resUnsub && resUnsub();
   answers = {}; results = {};
+  betUnsub && betUnsub(); betUnsub = null; hiloBets = {};
+  const st = C.stepById[state.step];
+  if (st?.kind === 'hiloBuild') betUnsub = db.on(roomPath(code, `answers/hl${st.hand}a`), v => { hiloBets = v || {}; render(true); });
   ansUnsub = db.on(roomPath(code, `answers/${state.step}`), v => { answers = v || {}; render(true); });
   resUnsub = db.on(roomPath(code, `results/${state.step}`), v => { results = v || {}; render(true); });
 }
@@ -68,6 +72,7 @@ function liveUpdate(step) {
   if (state.status === 'reveal' && !liveUpdate._busy) { liveUpdate._busy = true; viewKey = ''; render(); liveUpdate._busy = false; return; }
   const c = $('#chips'); if (c) c.replaceWith(chips());
   const m = $('#livemaze'); if (m && step.kind === 'r4') m.replaceWith(liveMaze(step));
+  const ht = $('#hilotable'); if (ht && step.hand) ht.replaceWith(hiloTable(step));
   const lj = $('#lobbyjoin'); if (lj) lj.replaceWith(lobbyJoin());
   const sc = $('#subcount'); if (sc) sc.textContent = `제출 ${Object.keys(answers).length} / ${Object.keys(players).length}`;
   if (step.kind === 'end') { viewKey = ''; render(); }
@@ -139,7 +144,7 @@ function liveView(step) {
   if (step.kind === 'r4') extra.append(liveMaze(step));
   if (step.kind === 'r5a') extra.append(h('div', { class: 'row', style: { justifyContent: 'center', gap: '16px' } }, C.CIRCLE_CARDS.map(c => h('div', { class: 'ccard', style: { fontSize: '30px' } }, c.label))));
   if (step.kind === 'r6a' || step.kind === 'r6b') extra.append(solidCards());
-  if (step.kind === 'final' && step.choices) extra.append(h('div', { class: 'choices', style: { maxWidth: '1100px', margin: '0 auto' } }, step.choices.map((c, i) => h('div', { class: 'choice', style: { fontSize: '34px' } }, `${i + 1}. ${c}`))));
+  if (step.hand) extra.append(hiloTable(step));
   app.append(h('div', { class: 'tv' }, header(step), body, chips()));
   if (state.status === 'locked') app.append(h('div', { class: 'tv-cover', style: { background: 'rgba(10,8,14,.75)' } }, h('div', { class: 'big' }, '마감'), h('div', { class: 'sub' }, '정답 공개를 기다리세요')));
 }
@@ -162,6 +167,11 @@ function revealView(step) {
   const body = h('div', { class: 'tv-body', style: { justifyContent: 'flex-start', paddingTop: '10px' } });
   body.append(h('div', { class: 'tv-title', style: { fontSize: '44px' } }, step.title));
   if (step.key) body.append(h('div', { class: 'keypanel', style: { fontSize: '28px' } }, '정답: ', step.key));
+  if (step.hand) {
+    body.append(hiloTable(step));
+    app.append(h('div', { class: 'tv' }, header(step), body, chips()));
+    return;
+  }
   if (step.kind === 'r5a') {
     const gal = h('div', { class: 'gallery' });
     for (const [pid, p] of sortPlayers(players)) {
@@ -195,6 +205,43 @@ function revealView(step) {
   }
   app.append(h('div', { class: 'tv' }, header(step), body, chips()));
 }
+// ---------- 수식 하이로우 표 ----------
+function hiloTable(step) {
+  const deals = assign[`hilo${step.hand}`] || {};
+  const build = step.kind === 'hiloBuild', rev = state.status === 'reveal';
+  const bets = build ? hiloBets : answers;
+  const carry = build && rev ? (meta[step.id]?.carryBefore || 0) : (meta.hiloCarry?.carry || 0);
+  let pot = carry, known = true;
+  const tiles = [];
+  for (const [pid, p] of sortPlayers(players)) {
+    const d = deals[pid];
+    if (!d) { tiles.push(h('div', { class: 'hilo-tile fold' }, h('div', { class: 'nm' }, `${p.num} ${p.name}`), h('div', { class: 'line' }, '관전'))); continue; }
+    const b = bets[pid];
+    const showBet = build || rev;
+    const bet = b ? (b.fold ? 1 : 1 + (Number(b.extra) || 0)) : 1;
+    if (showBet) pot += Math.min(p.pieces || 0, bet); else known = false;
+    const showHidden = build && rev;
+    const cards = [showHidden ? d[0] : '?', d[1], d[2], build ? d[3] : ''];
+    const mini = h('div', { class: 'mini' }, cards.map((c, i) => h('span', { class: i === 0 ? 'h' : (c === '' ? 'e' : '') }, c === '' ? '?' : String(c))));
+    const r = results[pid];
+    let line;
+    if (!build) line = rev ? (b?.fold ? '포기' : `베팅 ${bet}`) : (b ? '베팅 완료' : '고민 중…');
+    else if (b?.fold) line = '포기';
+    else if (!rev) line = answers[pid] ? `베팅 ${bet}, 수식 제출` : `베팅 ${bet}, 수식 만드는 중…`;
+    else { const chk = answers[pid] ? C.check(step, answers[pid], { deal: d }) : null; line = chk?.show || '미제출'; }
+    tiles.push(h('div', { class: 'hilo-tile' + (b?.fold ? ' fold' : '') + (r?.win ? ' win' : '') },
+      h('div', { class: 'nm' }, `${p.num} ${p.name}`, rev && build && r ? h('span', { class: 'gold' }, r.pts > 0 ? `+${r.pts}` : String(r.pts)) : null),
+      mini, h('div', { class: 'line' }, line), rev && build && r?.why ? h('div', { class: 'line', style: { fontSize: '16px' } }, r.why) : null));
+  }
+  const m = meta[step.id];
+  const potLine = build && rev && m ? `판돈 ${m.pot}피스${m.carry ? `, 승자 없음, ${m.carry}피스는 다음 판으로` : ''}` : known ? `판돈 ${pot}피스` : `넘어온 판돈 ${carry}피스 + 참가비와 베팅`;
+  return h('div', { id: 'hilotable' },
+    h('div', { class: 'row', style: { justifyContent: 'center', gap: '40px', marginBottom: '14px' } },
+      h('div', { class: 'pot' }, potLine),
+      h('div', { style: { fontSize: '28px', color: 'var(--muted)' } }, '하이는 20, 로우는 1에 가깝게')),
+    h('div', { class: 'hilo-grid' }, tiles));
+}
+
 async function ending() {
   const r = await finalRanking(db, code, players);
   const top = r.slice(0, 3);

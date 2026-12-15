@@ -101,7 +101,7 @@ function paintCtrl(step) {
     c.append(B(`문제 시작 (${Math.round(step.dur / 60 * 10) / 10}분)`, () => openStep(step), 'primary', s !== 'wait'));
     c.append(B('+30초', () => db.update({ [roomPath(code, 'state/endsAt')]: (state.endsAt || db.now()) + 30000, [roomPath(code, 'state/status')]: 'open' }), '', !(s === 'open' || s === 'locked')));
     c.append(B('마감', () => setStatus('locked'), '', s !== 'open'));
-    c.append(B(step.kind === 'r6a' ? '설명 공개 (점수 없음)' : '정답 공개, 채점', () => reveal(step), 'primary', !(s === 'open' || s === 'locked')));
+    c.append(B(step.kind === 'r6a' ? '설명 공개 (점수 없음)' : step.kind === 'hiloBet' ? '베팅 공개 (넷째 카드는 다음 단계)' : step.kind === 'hiloBuild' ? '수식 공개, 판돈 정산' : '정답 공개, 채점', () => reveal(step), 'primary', !(s === 'open' || s === 'locked')));
     if (applied) c.append(B('채점 취소', () => undo(step), 'red small'));
     if (s !== 'wait') c.append(B('다시 대기로', () => setStatus('wait'), 'small'));
   }
@@ -114,6 +114,13 @@ function paintSpecial(step) {
     sp.append(h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: approveAll }, '제출한 설명 모두 승인'), h('span', { class: 'muted' }, '학생 카드에서 하나씩 승인하거나 다시 쓰기를 요청할 수 있어요.')));
   }
   if (step.kind === 'r4') sp.append(h('div', { class: 'muted' }, '두더지 위치는 TV 화면에 실시간으로 나옵니다. 모두 도착하면 마감하세요.'));
+  if (step.kind === 'hiloBet' || step.kind === 'hiloBuild') {
+    const carry = meta.hiloCarry?.carry || 0;
+    const m = meta[step.id];
+    sp.append(h('div', { class: 'muted' }, step.kind === 'hiloBet'
+      ? `문제 시작을 누르면 피스 1개 이상인 학생에게 숫자 카드 4장이 나눠집니다 (넷째 카드는 수식 단계에서 공개).${carry ? ` 지난 판에서 넘어온 판돈 ${carry}피스.` : ''}`
+      : (m?.applied ? `판돈 ${m.pot}피스 정산 완료.${m.carry ? ` 승자가 없어 ${m.carry}피스는 다음 판으로 넘어갑니다.` : ''}` : `포기하지 않은 학생만 수식을 냅니다.${carry ? ` 넘어온 판돈 ${carry}피스 포함.` : ''}`)));
+  }
   if (step.kind === 'revive') {
     const zero = sortPlayers(players).filter(([, p]) => (p.pieces || 0) === 0).map(([, p]) => `${p.num}번 ${p.name}`);
     sp.append(h('div', { class: 'muted' }, zero.length ? `부활 대상: ${zero.join(', ')}` : '피스 0개인 학생이 없어요. 이 단계는 건너뛰어도 됩니다.'));
@@ -127,7 +134,8 @@ function paintPlayers() {
   let sub = 0;
   for (const [pid, p] of list) {
     const a = answers[pid];
-    const chk = step.dur ? C.check(step, a, { assign: assign.r5m1?.[pid] }) : null;
+    const deal = step.hand ? assign[`hilo${step.hand}`]?.[pid] : null;
+    const chk = step.dur ? C.check(step, a, { assign: assign.r5m1?.[pid], deal }) : null;
     if (a) sub++;
     const res = results[pid];
     const cls = res ? (res.pts > 0 || res.ok ? 'ok' : 'ng') : a ? 'sub' : '';
@@ -148,6 +156,8 @@ function paintPlayers() {
         h('button', { class: 'btn small', onclick: () => db.set(roomPath(code, `assign/r6ok/${pid}`), true) }, ok === true ? '승인됨 ✓' : '승인'),
         h('button', { class: 'btn small red', onclick: () => db.set(roomPath(code, `assign/r6ok/${pid}`), false) }, ok === false ? '다시 쓰기 요청함' : '다시 쓰기')));
     }
+    if (deal) card.append(h('div', { class: 'ans' }, `카드: [${deal[0]}] ${deal[1]}, ${deal[2]}${step.kind === 'hiloBuild' ? ', ' + deal[3] : ''}`));
+    else if (step.hand) card.append(h('div', { class: 'ans muted' }, '관전'));
     if (step.kind === 'r5a' && assign.r5m1?.[pid]) card.append(h('div', { class: 'ans' }, assign.r5m1[pid].map(i => C.CIRCLE_CARDS[i].label).join(' / ')));
     g.append(card);
   }
@@ -174,6 +184,10 @@ async function openStep(step) {
     const order = [0, 1, 2, 3, 4, 5].sort((a, b) => used.filter(x => x === a).length - used.filter(x => x === b).length || Math.random() - 0.5);
     missing.forEach((p, i) => up[roomPath(code, `assign/r6/${p}`)] = order[i % 6]);
   }
+  if (step.kind === 'hiloBet' && !assign[`hilo${step.hand}`]) {
+    const live = pids.filter(p => (players[p].pieces || 0) >= 1);
+    up[roomPath(code, `assign/hilo${step.hand}`)] = C.dealHilo(live);
+  }
   if (step.kind === 'r6b') {
     const r6a = (await db.get(roomPath(code, 'answers/r6a'))) || {};
     const approved = pids.filter(p => r6a[p] && assign.r6ok?.[p] !== false);
@@ -190,7 +204,23 @@ async function reveal(step) {
   const ans = (await db.get(roomPath(code, `answers/${step.id}`))) || {};
   const ps = (await db.get(roomPath(code, 'players'))) || {};
   const asg = (await db.get(roomPath(code, 'assign'))) || {};
-  if (step.kind === 'r6a') { // 점수 없이 공개
+  if (step.kind === 'hiloBuild') {
+    const deals = asg[`hilo${step.hand}`] || {};
+    const bets = (await db.get(roomPath(code, `answers/hl${step.hand}a`))) || {};
+    const carryBefore = (await db.get(roomPath(code, 'meta/hiloCarry')))?.carry || 0;
+    const out = C.scoreHilo(ans, { deals, bets, players: ps, carry: carryBefore });
+    const up = {};
+    for (const [pid, r] of Object.entries(out.res)) {
+      up[roomPath(code, `results/${step.id}/${pid}`)] = r;
+      if (r.pts) up[roomPath(code, `players/${pid}/pieces`)] = Math.max(0, (ps[pid].pieces || 0) + r.pts);
+    }
+    up[roomPath(code, 'meta/hiloCarry')] = { carry: out.carry };
+    up[roomPath(code, `meta/${step.id}`)] = { applied: true, at: db.now(), carryBefore, pot: out.pot, carry: out.carry, high: out.winners.high || null, low: out.winners.low || null };
+    up[roomPath(code, 'state/status')] = 'reveal';
+    await db.update(up); beep('reveal');
+    return;
+  }
+  if (step.kind === 'r6a' || step.kind === 'hiloBet') { // 점수 없이 공개
     await db.update({ [roomPath(code, 'state/status')]: 'reveal', [roomPath(code, `meta/${step.id}`)]: { applied: true, at: db.now() } });
     return;
   }
@@ -213,6 +243,7 @@ async function undo(step) {
   const up = {};
   for (const [pid, r] of Object.entries(res)) if (r.pts && ps[pid]) up[roomPath(code, `players/${pid}/pieces`)] = Math.max(0, (ps[pid].pieces || 0) - r.pts);
   up[roomPath(code, `results/${step.id}`)] = null;
+  if (step.kind === 'hiloBuild' && meta[step.id]) up[roomPath(code, 'meta/hiloCarry')] = { carry: meta[step.id].carryBefore || 0 };
   up[roomPath(code, `meta/${step.id}`)] = null;
   up[roomPath(code, 'state/status')] = 'locked';
   await db.update(up);
@@ -268,7 +299,7 @@ function settingsModal() {
 // ---------- 결과 내보내기 ----------
 async function exportCSV() {
   const res = (await db.get(roomPath(code, 'results'))) || {};
-  const steps = C.GAME_STEPS.filter(s => s.kind !== 'r6a');
+  const steps = C.GAME_STEPS.filter(s => s.kind !== 'r6a' && s.kind !== 'hiloBet');
   const head = ['번호', '이름', '최종 피스', ...steps.map(s => s.title), '자기평가1', '자기평가2', '자기평가3', '한 줄 소감'];
   const rows = [head];
   for (const [pid, p] of sortPlayers(players)) {

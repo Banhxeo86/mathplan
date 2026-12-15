@@ -70,12 +70,12 @@ export function toast(msg, ms = 2200) {
   clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms);
 }
 
-// 최종 순위: 피스 → 최종 결전 정답 수 → 결전 제출 시각 합(빠를수록 앞)
+// 최종 순위: 피스 → 수식 하이로우에서 이긴 판 수 → 번호
 export async function finalRanking(db, code, players) {
-  const fin = {};
-  for (const id of ['f1', 'f2', 'f3', 'f4', 'f5', 'f6']) {
-    const [res, ans] = await Promise.all([db.get(roomPath(code, `results/${id}`)), db.get(roomPath(code, `answers/${id}`))]);
-    for (const [pid, v] of Object.entries(res || {})) { fin[pid] = fin[pid] || { ok: 0, t: 0 }; if (v.ok && ans?.[pid]) fin[pid].ok++; if (ans?.[pid]) fin[pid].t += ans[pid].t; }
+  const wins = {};
+  for (const id of ['hl1b', 'hl2b', 'hl3b']) {
+    const res = await db.get(roomPath(code, `results/${id}`));
+    for (const [pid, v] of Object.entries(res || {})) if (v.win) wins[pid] = (wins[pid] || 0) + 1;
   }
-  return Object.entries(players || {}).sort((a, b) => (b[1].pieces || 0) - (a[1].pieces || 0) || (fin[b[0]]?.ok || 0) - (fin[a[0]]?.ok || 0) || (fin[a[0]]?.t || 0) - (fin[b[0]]?.t || 0) || a[1].num - b[1].num);
+  return Object.entries(players || {}).sort((a, b) => (b[1].pieces || 0) - (a[1].pieces || 0) || (wins[b[0]] || 0) - (wins[a[0]] || 0) || a[1].num - b[1].num);
 }

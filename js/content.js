@@ -29,26 +29,31 @@ export const ROUNDS = {
   r4: { no: 4, name: '두더지 미로', unit: '4. 비례식과 비례배분', color: '#d98a5b' },
   r5: { no: 5, name: '원 과녁', unit: '5. 원의 둘레와 넓이', color: '#c77de0' },
   r6: { no: 6, name: '설명 블라인드', unit: '6. 원기둥, 원뿔, 구', color: '#5fd1c5' },
-  fin: { no: 7, name: '최종 결전', unit: '전 단원', color: '#e05555' }
+  fin: { no: 7, name: '최종 결전', unit: '수식 하이로우 (데블스 플랜 시즌1 변형)', color: '#e05555' }
 };
 
 // ---------- R2 쌓기나무 ----------
+// 교과서 6-2 2단원 '내가 만드는 수학'(수학 59쪽)의 쌓기나무 4개로 만든 모양 4가지
 export const PIECES = {
-  '일자': [[0, 0, 0], [1, 0, 0], [2, 0, 0], [3, 0, 0]],
-  '네모': [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0]],
-  'ㅗ자': [[0, 0, 0], [1, 0, 0], [2, 0, 0], [1, 1, 0]],
-  'ㄴ자': [[0, 0, 0], [1, 0, 0], [2, 0, 0], [2, 1, 0]],
-  '번개': [[0, 0, 0], [1, 0, 0], [1, 1, 0], [2, 1, 0]]
+  '번개': [[0, 0, 0], [1, 0, 0], [1, 1, 0], [2, 1, 0]],
+  'ㄴ자': [[0, 0, 0], [1, 0, 0], [2, 0, 0], [0, 1, 0]],
+  '세 갈래': [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]],
+  '비틀린': [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 0, 1]]
+};
+export const PIECE_INFO = {
+  '번개': { color: '#43a047', label: '초록 조각', desc: '평평하게 엇갈린 모양' },
+  'ㄴ자': { color: '#f2c230', label: '노랑 조각', desc: '평평한 ㄴ자 모양' },
+  '세 갈래': { color: '#e53935', label: '빨강 조각', desc: '모서리 위에 1개', view: [[1, 1, 0], [0, 1, 0], [1, 0, 0], [1, 1, 1]] },
+  '비틀린': { color: '#1e88e5', label: '파랑 조각', desc: '끝 위에 1개' }
 };
 export const PIECE_NAMES = Object.keys(PIECES);
-const ROTS = (() => {
+const ROTS = (() => { // 돌리기와 뒤집기 48가지
   const out = [];
   const perms = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
-  const parity = [1, -1, -1, 1, 1, -1];
-  perms.forEach((p, pi) => {
+  perms.forEach((p) => {
     for (let s = 0; s < 8; s++) {
       const sg = [s & 1 ? -1 : 1, s & 2 ? -1 : 1, s & 4 ? -1 : 1];
-      if (parity[pi] * sg[0] * sg[1] * sg[2] === 1) out.push((v) => [sg[0] * v[p[0]], sg[1] * v[p[1]], sg[2] * v[p[2]]]);
+      out.push((v) => [sg[0] * v[p[0]], sg[1] * v[p[1]], sg[2] * v[p[2]]]);
     }
   });
   return out;
@@ -71,10 +76,9 @@ export function cubesFromGrid(grid) {
   return cubes;
 }
 const R2 = {
-  r2p1: { grid: [[1, 1, 1, 0], [1, 0, 1, 1], [0, 0, 1, 1]], answer: ['ㄴ자', '네모'] },
-  r2p2: { grid: [[2, 2, 1, 1], [0, 1, 1, 0]], answer: ['네모', '번개'] },
-  r2p3: { grid: [[0, 1, 0], [1, 1, 0], [1, 1, 3]], answer: ['번개', 'ㄴ자'] },
-  f2: { grid: [[3, 0], [2, 1], [1, 1]], answer: ['ㅗ자', '네모'] }
+  r2p1: { grid: [[0, 1, 1, 1], [1, 1, 0, 1], [0, 1, 1, 0]], answer: ['ㄴ자', '번개'] },
+  r2p2: { grid: [[0, 2, 0], [1, 1, 1], [2, 1, 0]], answer: ['비틀린', '세 갈래'] },
+  r2p3: { grid: [[0, 1, 0], [1, 2, 0], [0, 3, 1]], answer: ['세 갈래', 'ㄴ자'] }
 };
 
 // ---------- R4 미로 ----------
@@ -152,14 +156,14 @@ export const STEPS = [
     rule: '혼자 낸 정답 +2, 겹친 정답 0',
     key: '12가지: 2/3h 8/4, 2/4h 9/6, 2/8h 3/4, 2/9h 4/6, 4/3h 8/2, 4/8h 3/2, 4/8h 9/6, 4/9h 8/6, 6/4h 9/2, 6/8h 9/4, 6/9h 4/2, 6/9h 8/4' },
   { id: 'r2p1', round: 'r2', kind: 'r2', dur: 120, pts: 1, title: '문제 1. 1층 모양',
-    prompt: '어떤 두 조각으로 만들었는지 찾아 빨강, 파랑으로 칠하고 조각 이름을 고르세요.',
-    rule: '정답 +1, 가장 먼저 맞힌 학생 +1', key: 'ㄴ자 + 네모', video: 'assets/video/r2.mp4' },
+    prompt: '교과서의 쌓기나무 4개 조각 중 어떤 두 조각으로 만들었는지 찾아, 두 조각을 서로 다른 색(보라, 주황)으로 칠하고 조각을 고르세요.',
+    rule: '정답 +1, 가장 먼저 맞힌 학생 +1', key: '노랑(ㄴ자) + 초록(번개)', video: 'assets/video/r2.mp4' },
   { id: 'r2p2', round: 'r2', kind: 'r2', dur: 180, pts: 1, title: '문제 2. 2층 모양',
-    prompt: '어떤 두 조각으로 만들었는지 찾아 빨강, 파랑으로 칠하고 조각 이름을 고르세요.',
-    rule: '정답 +1, 가장 먼저 맞힌 학생 +1', key: '네모(세워진 것) + 번개' },
+    prompt: '교과서의 쌓기나무 4개 조각 중 어떤 두 조각으로 만들었는지 찾아, 두 조각을 서로 다른 색(보라, 주황)으로 칠하고 조각을 고르세요.',
+    rule: '정답 +1, 가장 먼저 맞힌 학생 +1', key: '파랑(비틀린) + 빨강(세 갈래)' },
   { id: 'r2p3', round: 'r2', kind: 'r2', dur: 240, pts: 2, title: '문제 3. 3층 모양',
-    prompt: '어떤 두 조각으로 만들었는지 찾아 빨강, 파랑으로 칠하고 조각 이름을 고르세요.',
-    rule: '정답 +2, 가장 먼저 맞힌 학생 +1', key: '번개 + ㄴ자(세워진 것)' },
+    prompt: '교과서의 쌓기나무 4개 조각 중 어떤 두 조각으로 만들었는지 찾아, 두 조각을 서로 다른 색(보라, 주황)으로 칠하고 조각을 고르세요.',
+    rule: '정답 +2, 가장 먼저 맞힌 학생 +1', key: '빨강(세 갈래) + 노랑(ㄴ자)' },
   { id: 'r3m1', round: 'r3', kind: 'r3', mission: 1, dur: 180, title: '미션 1. 1보다 작은 몫',
     prompt: '몫이 1보다 작고, 몫이 소수 한 자리 수로 나누어떨어지는 나눗셈을 만들고 몫을 쓰세요.',
     rule: '정답 +1, 가장 먼저 맞힌 2명 +1', key: '예: 0.64÷1.28=0.5, 0.43÷2.15=0.2 (228가지)', video: 'assets/video/r3.mp4' },
@@ -189,20 +193,25 @@ export const STEPS = [
     rule: '맞히면 +1, 내 설명을 친구가 맞히면 +1 (최대 +2)', key: '' },
   { id: 'revive', round: 'fin', kind: 'revive', dur: 90, title: '부활 문제',
     prompt: '5.2 ÷ 1.5의 몫을 자연수까지 구하고 남는 수를 쓰세요.',
-    rule: '피스 0개인 학생만. 맞히면 피스 2개로 부활', key: '몫 3, 남는 수 0.7', video: 'assets/video/final.mp4' },
-  { id: 'f1', round: 'fin', kind: 'final', dur: 60, title: '결전 1. 분수의 나눗셈', input: 'num',
-    prompt: '수 카드 2~9 가운데 4장을 한 번씩 써서 □/□ ÷ □/□를 만들 때, 가장 큰 몫은 얼마인가요?', answer: 12, key: '12 (예: 9/2 ÷ 3/8)' },
-  { id: 'f2', round: 'fin', kind: 'final', dur: 60, title: '결전 2. 공간과 입체', input: 'choice', grid: R2.f2.grid,
-    prompt: '쌓기나무 8개로 만든 모양입니다. 어떤 조각 2개로 만들었나요?',
-    choices: ['일자 + 네모', 'ㅗ자 + 네모', 'ㄴ자 + 번개', 'ㄴ자 + 네모'], answer: 1, key: 'ㅗ자 + 네모' },
-  { id: 'f3', round: 'fin', kind: 'final', dur: 60, title: '결전 3. 소수의 나눗셈', input: 'num',
-    prompt: '수 카드 1, 5, 6, 8을 모두 써서 몫이 가장 작은 (소수 한 자리 수)÷(소수 한 자리 수)를 만들고, 몫을 반올림하여 소수 둘째 자리까지 나타내세요.', answer: 0.17, key: '1.5 ÷ 8.6 = 0.174… → 0.17' },
-  { id: 'f4', round: 'fin', kind: 'final', dur: 60, title: '결전 4. 비례식', input: 'choice',
-    prompt: '3：4와 비율이 같지 않은 비는 무엇인가요?', choices: ['0.6：0.8', '1/3：1/4', '4½：6', '3/8：1/2'], answer: 1, key: '1/3：1/4' },
-  { id: 'f5', round: 'fin', kind: 'final', dur: 60, title: '결전 5. 원의 둘레와 넓이', input: 'num', unit: 'cm',
-    prompt: '원주가 43.96 cm인 원과 넓이가 28.26 cm²인 원의 반지름의 합은 몇 cm인가요? (원주율 3.14)', answer: 10, key: '7 + 3 = 10 cm' },
-  { id: 'f6', round: 'fin', kind: 'final', dur: 60, title: '결전 6. 원기둥, 원뿔, 구', input: 'num', unit: 'cm',
-    prompt: '밑면은 서로 평행하고 합동인 원 2개, 옆면은 굽은 면, 높이는 8 cm입니다. 전개도에서 옆면의 가로가 18.84 cm일 때 밑면의 반지름은 몇 cm인가요? (원주율 3.14)', answer: 3, key: '18.84 ÷ 3.14 = 6(지름) → 반지름 3 cm' },
+    rule: '피스 0개인 학생만. 맞히면 피스 2개로 부활해 최종 결전에 참가', key: '몫 3, 남는 수 0.7', video: 'assets/video/final.mp4' },
+  { id: 'hl1a', round: 'fin', kind: 'hiloBet', hand: 1, dur: 40, title: '수식 하이로우 1판. 베팅',
+    prompt: '내 숫자 카드 3장(숨긴 카드 1장, 공개 카드 2장)을 보고 이번 판에 걸 피스를 정하세요.',
+    rule: '참가비 1피스는 자동. 더 걸기 0~5 (가진 피스 안에서), 포기하면 참가비만 잃음', key: '' },
+  { id: 'hl1b', round: 'fin', kind: 'hiloBuild', hand: 1, dur: 90, title: '수식 하이로우 1판. 수식 만들기',
+    prompt: '넷째 카드가 공개됐어요. 숫자 4장과 기호 3장(+, −, ×, ÷ 중 3개)으로 수식을 만들고, 하이(20) 또는 로우(1)를 고르세요.',
+    rule: '하이는 20에, 로우는 1에 가장 가까운 사람이 판돈을 나눠 가짐. 계산값을 틀리게 쓰면 탈락', key: '' },
+  { id: 'hl2a', round: 'fin', kind: 'hiloBet', hand: 2, dur: 40, title: '수식 하이로우 2판. 베팅',
+    prompt: '내 숫자 카드 3장(숨긴 카드 1장, 공개 카드 2장)을 보고 이번 판에 걸 피스를 정하세요.',
+    rule: '참가비 1피스는 자동. 더 걸기 0~5 (가진 피스 안에서), 포기하면 참가비만 잃음', key: '' },
+  { id: 'hl2b', round: 'fin', kind: 'hiloBuild', hand: 2, dur: 90, title: '수식 하이로우 2판. 수식 만들기',
+    prompt: '넷째 카드가 공개됐어요. 숫자 4장과 기호 3장(+, −, ×, ÷ 중 3개)으로 수식을 만들고, 하이(20) 또는 로우(1)를 고르세요.',
+    rule: '하이는 20에, 로우는 1에 가장 가까운 사람이 판돈을 나눠 가짐. 계산값을 틀리게 쓰면 탈락', key: '' },
+  { id: 'hl3a', round: 'fin', kind: 'hiloBet', hand: 3, dur: 40, title: '수식 하이로우 3판. 베팅',
+    prompt: '내 숫자 카드 3장(숨긴 카드 1장, 공개 카드 2장)을 보고 이번 판에 걸 피스를 정하세요.',
+    rule: '참가비 1피스는 자동. 더 걸기 0~5 (가진 피스 안에서), 포기하면 참가비만 잃음', key: '' },
+  { id: 'hl3b', round: 'fin', kind: 'hiloBuild', hand: 3, dur: 90, title: '수식 하이로우 3판. 수식 만들기',
+    prompt: '넷째 카드가 공개됐어요. 숫자 4장과 기호 3장(+, −, ×, ÷ 중 3개)으로 수식을 만들고, 하이(20) 또는 로우(1)를 고르세요.',
+    rule: '하이는 20에, 로우는 1에 가장 가까운 사람이 판돈을 나눠 가짐. 계산값을 틀리게 쓰면 탈락', key: '' },
   { id: 'end', kind: 'end', title: '최종 결과와 스스로 평가해요' }
 ];
 for (const s of STEPS) if (R2[s.id]) s.grid = R2[s.id].grid;
@@ -224,7 +233,8 @@ export function check(step, a, ctx = {}) {
       case 'r6a': return checkR6a(a);
       case 'r6b': return { ok: true, show: (a.g || []).map(i => SOLID_CARDS[i]?.no || '?').join(', ') };
       case 'revive': { const q = num(a.q), r = num(a.r); const ok = q === 3 && near(r, 0.7); return { ok, show: `몫 ${a.q ?? ''}, 남는 수 ${a.r ?? ''}`, note: ok ? '' : (near(r, 7) ? '남는 수의 소수점 위치' : '') }; }
-      case 'final': return checkFinal(step, a);
+      case 'hiloBet': return { ok: true, show: a.fold ? '포기 (참가비 1)' : `베팅 ${1 + (Number(a.extra) || 0)}피스` };
+      case 'hiloBuild': return checkHilo(a, ctx.deal);
     }
   } catch (e) { return { ok: false, note: '검사 오류' }; }
   return { ok: false };
@@ -250,18 +260,19 @@ export function mixedStr(m) {
   if (!m) return '?';
   const w = m.w || '', n = m.n || '', d = m.d || '';
   if (!n && !d) return String(w || '?');
-  return `${w ? w + '과 ' : ''}${n}/${d}`;
+  return `${w && Number(w) !== 0 ? w + '과 ' : ''}${n}/${d}`;
 }
 function checkR2(step, a) {
   const cubes = cubesFromGrid(step.grid);
   const colors = a.colors || [];
   const red = [], blue = [];
   cubes.forEach((c, i) => { if (colors[i] === 1) red.push(c); else if (colors[i] === 2) blue.push(c); });
-  const show = `빨강 ${a.redName || '?'}, 파랑 ${a.blueName || '?'}`;
-  if (red.length !== 4 || blue.length !== 4) return { ok: false, show, note: `색칠 개수 (빨강 ${red.length}, 파랑 ${blue.length})` };
+  const nm = (k) => k ? `${PIECE_INFO[k]?.label || k}(${k})` : '?';
+  const show = `보라 ${nm(a.redName)}, 주황 ${nm(a.blueName)}`;
+  if (red.length !== 4 || blue.length !== 4) return { ok: false, show, note: `색칠 개수 (보라 ${red.length}, 주황 ${blue.length})` };
   const kr = pieceKind(red), kb = pieceKind(blue);
   if (!kr || !kb) return { ok: false, show, note: '칠한 4개가 조각 모양으로 이어지지 않음' };
-  if (kr !== a.redName || kb !== a.blueName) return { ok: false, show, note: `색칠은 맞지만 조각 이름이 다름 (빨강은 ${kr}, 파랑은 ${kb})` };
+  if (kr !== a.redName || kb !== a.blueName) return { ok: false, show, note: `색칠은 맞지만 조각을 잘못 고름 (보라는 ${nm(kr)}, 주황은 ${nm(kb)})` };
   return { ok: true, show };
 }
 function checkR3(step, a) {
@@ -328,10 +339,82 @@ export function checkR6a(a) {
   if (!hasNum) notes.push('치수 없음');
   return { ok: notes.length === 0, show: t || '(빈칸)', note: notes.join(', '), words: used };
 }
-function checkFinal(step, a) {
-  const show = `걸기 ${a.bet || 0} / 답 ${step.input === 'choice' ? (step.choices[a.ans] ?? '?') : (a.ans ?? '?')}`;
-  const ok = step.input === 'choice' ? Number(a.ans) === step.answer : near(num(a.ans), step.answer);
-  return { ok, show, note: '' };
+// ---------- 수식 하이로우 ----------
+export const OPS = ['+', '−', '×', '÷'];
+export function hiloEval(nums, ops) {
+  if (nums.length !== 4 || ops.length !== 3) return null;
+  let sum = [0, 1], sign = 1, cur = [nums[0], 1];
+  for (let i = 0; i < 3; i++) {
+    const o = ops[i], n = nums[i + 1];
+    if (o === '×') cur = frac(cur[0] * n, cur[1]);
+    else if (o === '÷') cur = frac(cur[0], cur[1] * n);
+    else { sum = frac(sum[0] * cur[1] + sign * cur[0] * sum[1], sum[1] * cur[1]); if (sum[0] < 0) return [-1, 1]; sign = o === '+' ? 1 : -1; cur = [n, 1]; }
+  }
+  return frac(sum[0] * cur[1] + sign * cur[0] * sum[1], sum[1] * cur[1]); // 앞에서부터 더하고 빼는 중간에 0보다 작아지면 [-1,1]
+}
+export function hiloExprStr(nums, ops) { return nums.map((n, i) => i < 3 ? `${n} ${ops[i]} ` : n).join(''); }
+function checkHilo(a, deal) {
+  if (!deal) return { ok: false, note: '카드 없음' };
+  const idx = (a.idx || []).map(Number);
+  if (idx.length !== 4 || new Set(idx).size !== 4 || idx.some(i => !(i >= 0 && i < 4))) return { ok: false, show: '미완성', note: '숫자 카드 4장을 모두 쓰지 않음' };
+  const ops = a.ops || [];
+  if (ops.length !== 3 || new Set(ops).size !== 3 || ops.some(o => !OPS.includes(o))) return { ok: false, show: '미완성', note: '기호 카드 3장을 서로 다르게 쓰지 않음' };
+  const nums = idx.map(i => deal[i]);
+  const v = hiloEval(nums, ops);
+  const side = a.side === 'low' ? '로우' : '하이';
+  const claimed = mixedToFrac(a.val);
+  const show = `${hiloExprStr(nums, ops)} = ${mixedStr(a.val)} (${side})`;
+  if (v[0] < 0) return { ok: false, show, note: '계산 중간이나 결과가 0보다 작음' };
+  if (!claimed || !fracEq(claimed, v)) return { ok: false, show, note: `계산 실수 (실제 값 ${fracStr(v)})`, val: v };
+  return { ok: true, show, val: v, side: a.side === 'low' ? 'low' : 'high' };
+}
+export function dealHilo(pids) {
+  const out = {};
+  for (const p of pids) out[p] = [0, 0, 0, 0].map(() => 1 + Math.floor(Math.random() * 10));
+  return out;
+}
+export function hiloMaxExtra(pieces) { return Math.max(0, Math.min(5, (pieces || 0) - 1)); }
+// 정산: {res, carry, pot}
+export function scoreHilo(answers, ctx) {
+  const deals = ctx.deals || {}, bets = ctx.bets || {}, players = ctx.players || {};
+  const res = {}; let pot = ctx.carry || 0;
+  const info = {};
+  for (const pid of Object.keys(players)) {
+    if (!deals[pid]) { res[pid] = { pts: 0, ok: false, why: '관전' }; continue; }
+    const b = bets[pid];
+    const fold = b ? !!b.fold : false;
+    const bet = Math.min(players[pid].pieces || 0, fold ? 1 : 1 + Math.min(hiloMaxExtra(players[pid].pieces), Number(b?.extra) || 0));
+    pot += bet;
+    const c = fold ? null : checkHilo(answers[pid] || {}, deals[pid]);
+    info[pid] = { bet, fold, c, t: answers[pid]?.t || Infinity };
+    res[pid] = { pts: -bet, ok: false, why: fold ? `포기 -${bet}` : (!answers[pid] ? `수식 미제출 -${bet}` : (c.ok ? '' : `${c.note} -${bet}`)) };
+  }
+  const contenders = Object.keys(info).filter(p => info[p].c?.ok);
+  const sides = { high: contenders.filter(p => info[p].c.side === 'high'), low: contenders.filter(p => info[p].c.side === 'low') };
+  const dist = (p, target) => Math.abs(info[p].c.val[0] / info[p].c.val[1] - target);
+  const winners = {};
+  for (const [side, target] of [['high', 20], ['low', 1]]) {
+    const L = sides[side]; if (!L.length) continue;
+    const best = Math.min(...L.map(p => dist(p, target)));
+    winners[side] = L.filter(p => Math.abs(dist(p, target) - best) < 1e-9).sort((x, y) => info[x].t - info[y].t);
+  }
+  let carry = 0;
+  const shares = {};
+  if (winners.high && winners.low) { shares.high = Math.ceil(pot / 2); shares.low = Math.floor(pot / 2); }
+  else if (winners.high) shares.high = pot;
+  else if (winners.low) shares.low = pot;
+  else carry = pot;
+  for (const side of ['high', 'low']) {
+    const W = winners[side]; if (!W) continue;
+    const each = Math.floor(shares[side] / W.length); let rem = shares[side] - each * W.length;
+    W.forEach((p, i) => {
+      const got = each + (i < rem ? 1 : 0);
+      res[p].pts += got; res[p].ok = true; res[p].win = side;
+      res[p].why = `${side === 'high' ? '하이' : '로우'} 승리 +${got} (베팅 ${info[p].bet})`;
+    });
+  }
+  for (const p of contenders) if (!res[p].ok) res[p].why = `${info[p].c.side === 'high' ? '하이' : '로우'} 패배 -${info[p].bet}`;
+  return { res, carry, pot, winners };
 }
 
 // ---------- 채점 (정답 공개 때 교사 화면에서 실행) ----------
@@ -402,13 +485,11 @@ export function score(step, answers, ctx) {
     case 'revive':
       for (const p of pids.filter(okBy)) if ((ctx.players[p].pieces || 0) === 0) put(p, 2, '부활 +2');
       break;
-    case 'final':
-      for (const p of pids) {
-        const a = answers[p]; const bet = Math.min(Number(a?.bet || 0), ctx.players[p].pieces || 0);
-        if (!a || !bet) continue;
-        if (chk[p].ok) put(p, bet, `걸기 성공 +${bet}`); else put(p, -bet, `걸기 실패 -${bet}`);
-      }
-      break;
+    case 'hiloBuild': {
+      const out = scoreHilo(answers, ctx);
+      Object.assign(res, out.res); ctx.hiloOut = out;
+      return res;
+    }
   }
   for (const pid of pids) if (res[pid].ok && !res[pid].pts && !res[pid].why) res[pid].why = '정답 (점수 순위 밖)';
   return res;

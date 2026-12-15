@@ -4,7 +4,7 @@ const store = isDemo ? sessionStorage : localStorage;
 import { DEFAULTS } from './config.js';
 import { $, h, qs, roomPath, fmtTime, finalRanking, beep, unlockAudio, toast, bgImage } from './common.js';
 import * as C from './content.js';
-import { solidSVG, circleBoard, topGridHTML } from './draw.js';
+import { solidSVG, circleBoard, topGridHTML, pieceSVG } from './draw.js';
 import { cubeView } from './cubes.js';
 
 const app = $('#app');
@@ -125,11 +125,12 @@ function showResult(step) {
   if (!view?.resultBox) return;
   const box = view.resultBox; box.innerHTML = '';
   if (state.status !== 'reveal') return;
+  if (step.kind === 'hiloBet') { box.append(h('div', { class: 'result ok' }, h('div', { style: { fontSize: '20px', fontWeight: 800 } }, '베팅이 모두 공개됐어요. TV를 보세요!'), h('div', { class: 'muted' }, '넷째 카드는 다음 단계에서 열려요.'))); return; }
   const r = myResult;
   const pts = r?.pts || 0;
   box.append(h('div', { class: `result ${r?.ok ? 'ok' : 'no'}` },
     h('div', { class: 'pts', style: { color: pts > 0 ? 'var(--gold)' : pts < 0 ? 'var(--red)' : 'var(--muted)' } }, pts > 0 ? `+${pts}` : String(pts)),
-    h('div', { style: { fontSize: '20px', fontWeight: 800 } }, r ? (r.ok ? '정답!' : '아쉬워요') : '채점 중…'),
+    h('div', { style: { fontSize: '20px', fontWeight: 800 } }, r ? (step.kind === 'hiloBuild' ? (r.win ? (r.win === 'high' ? '하이 승리!' : '로우 승리!') : (r.why === '관전' ? '관전' : '이번 판은 졌어요')) : (r.ok ? '정답!' : '아쉬워요')) : '채점 중…'),
     r?.why ? h('div', { class: 'muted', style: { marginTop: '6px' } }, r.why) : null,
     step.key ? h('div', { class: 'keybox' }, '정답: ', step.key) : null));
   if (r && !box._beeped) { box._beeped = true; beep(pts > 0 ? 'good' : 'bad'); }
@@ -179,7 +180,8 @@ function buildStep(step) {
     case 'r6a': return viewR6a(step);
     case 'r6b': return viewR6b(step);
     case 'revive': return viewRevive(step);
-    case 'final': return viewFinal(step);
+    case 'hiloBet': return viewHiloBet(step);
+    case 'hiloBuild': return viewHiloBuild(step);
   }
   return { el: h('div') };
 }
@@ -230,23 +232,25 @@ function viewR2(step) {
   const d = draft[step.id] || (draft[step.id] = { colors: null, red: null, blue: null });
   let paintColor = 1, cv = null;
   const box = h('div', { class: 'cube3d' });
-  const pr = h('button', { class: 'paint red on always', onclick: () => { paintColor = 1; pr.classList.add('on'); pb.classList.remove('on'); } }, '빨강으로 칠하기');
-  const pb = h('button', { class: 'paint blue always', onclick: () => { paintColor = 2; pb.classList.add('on'); pr.classList.remove('on'); } }, '파랑으로 칠하기');
+  const pr = h('button', { class: 'paint pa on always', onclick: () => { paintColor = 1; pr.classList.add('on'); pb.classList.remove('on'); } }, '보라로 칠하기');
+  const pb = h('button', { class: 'paint or always', onclick: () => { paintColor = 2; pb.classList.add('on'); pr.classList.remove('on'); } }, '주황으로 칠하기');
   const clear = h('button', { class: 'btn small', onclick: () => cv && cv.reset() }, '모두 지우기');
-  const pickRow = (cls, key) => {
-    const row = h('div', { class: 'pickrow' }, h('b', { style: { width: '90px' } }, cls === 'r' ? '빨강 조각' : '파랑 조각'));
+  const pickRow = (cls, key, label) => {
+    const row = h('div', { class: 'pickrow' }, h('b', { style: { width: '110px' } }, label));
     C.PIECE_NAMES.forEach(nm => {
-      const b = h('button', { class: `pick ${cls}${d[key] === nm ? ' on' : ''}`, onclick: () => { d[key] = nm; [...row.querySelectorAll('.pick')].forEach(x => x.classList.toggle('on', x === b)); } }, nm);
+      const inf = C.PIECE_INFO[nm];
+      const b = h('button', { class: `pick piecepick ${cls}${d[key] === nm ? ' on' : ''}`, onclick: () => { d[key] = nm; [...row.querySelectorAll('.pick')].forEach(x => x.classList.toggle('on', x === b)); } },
+        h('span', { html: pieceSVG(inf.view || C.PIECES[nm], inf.color, 54) }), inf.label);
       row.append(b);
     });
     return row;
   };
   const count = h('div', { class: 'center muted' });
-  const updCount = (cs) => { const r = cs.filter(c => c === 1).length, b = cs.filter(c => c === 2).length; count.textContent = `빨강 ${r}개, 파랑 ${b}개 (각 4개씩)`; };
+  const updCount = (cs) => { const r = cs.filter(c => c === 1).length, b = cs.filter(c => c === 2).length; count.textContent = `보라 ${r}개, 주황 ${b}개 (각 4개씩)`; };
   const body = h('div', {},
     h('div', { class: 'muted center', style: { marginBottom: '6px' } }, '한 손가락으로 끌면 돌아가고, 두 손가락으로 벌리면 커져요. 쌓기나무를 톡 누르면 칠해집니다.'),
     box, h('div', { class: 'paintbar' }, pr, pb, clear), count,
-    pickRow('r', 'red'), pickRow('b', 'blue'));
+    pickRow('r', 'red', '보라 조각은'), pickRow('b', 'blue', '주황 조각은'));
   setTimeout(() => {
     cv = cubeView(box, step.grid, { interactive: true, colors: d.colors, paint: () => paintColor, onChange: cs => { d.colors = cs; updCount(cs); } });
     updCount(cv.colors);
@@ -254,8 +258,8 @@ function viewR2(step) {
   const api = frame(step, body, {
     onSubmit: () => {
       const cs = cv.colors;
-      if (cs.filter(c => c === 1).length !== 4 || cs.filter(c => c === 2).length !== 4) return toast('빨강 4개, 파랑 4개를 칠하세요');
-      if (!d.red || !d.blue) return toast('조각 이름을 고르세요');
+      if (cs.filter(c => c === 1).length !== 4 || cs.filter(c => c === 2).length !== 4) return toast('보라 4개, 주황 4개를 칠하세요');
+      if (!d.red || !d.blue) return toast('두 조각을 모두 고르세요');
       submit(step, { colors: cs, redName: d.red, blueName: d.blue }, api);
     },
     dispose: () => cv && cv.dispose()
@@ -467,30 +471,77 @@ function viewRevive(step) {
   const api = frame(step, body, { onSubmit: () => { if (!q.value || !r.value) return toast('몫과 남는 수를 쓰세요'); submit(step, { q: q.value, r: r.value }, api); } });
   return api;
 }
-function viewFinal(step) {
-  const d = draft[step.id] || (draft[step.id] = { bet: 0, ans: '' });
-  const maxBet = Math.min(3, me.pieces || 0);
-  if (maxBet <= 0) return { el: waitBox(step.title, '피스가 없어서 이번 문제는 관전해요.', step.prompt), resultBox: null };
-  const bets = h('div', { class: 'bets' });
-  for (let i = 1; i <= 3; i++) {
-    const b = h('button', { class: 'bet' + (d.bet === i ? ' on' : ''), disabled: i > maxBet, onclick: () => { d.bet = i; [...bets.children].forEach(x => x.classList.toggle('on', x === b)); } }, String(i));
-    bets.append(b);
-  }
-  let ansEl, cv = null;
-  if (step.input === 'choice') {
-    ansEl = h('div', { class: 'choices' }, step.choices.map((c, i) => { const b = h('button', { class: 'choice' + (d.ans === i ? ' on' : ''), onclick: () => { d.ans = i; [...ansEl.children].forEach(x => x.classList.toggle('on', x === b)); } }, c); return b; }));
-  } else {
-    const inp = numInput('num', 'decimal', d.ans); inp.addEventListener('input', () => d.ans = inp.value);
-    ansEl = h('div', { class: 'anslines' }, h('label', {}, '답', inp, step.unit || ''));
-  }
-  const extra = step.grid ? h('div', { class: 'row', style: { alignItems: 'center', justifyContent: 'center' } }, h('div', { class: 'cube3d', style: { height: '300px', width: '420px' } }), h('div', { html: topGridHTML(step.grid) })) : null;
-  const body = h('div', { class: 'col' }, extra, h('div', { class: 'card center' }, h('div', { style: { marginBottom: '10px', fontWeight: 800 } }, '걸 피스 수'), bets), h('div', { class: 'card' }, ansEl));
-  if (extra) setTimeout(() => { cv = cubeView(extra.firstChild, step.grid, { interactive: false, autoRotate: true }); });
-  const api = frame(step, body, { onSubmit: () => {
-    if (!d.bet) return toast('걸 피스 수를 고르세요');
-    if (d.ans === '' || d.ans == null) return toast('답을 고르거나 쓰세요');
-    submit(step, { bet: d.bet, ans: d.ans }, api);
-  }, dispose: () => cv && cv.dispose() });
+// ---------- 최종 결전: 수식 하이로우 ----------
+function hiloCard(n, opts = {}) {
+  return h('div', { class: 'hcard' + (opts.hidden ? ' hidden-card' : '') + (opts.unknown ? ' unknown' : '') }, opts.unknown ? '?' : String(n), opts.label ? h('small', {}, opts.label) : null);
+}
+function viewHiloBet(step) {
+  const d = draft[step.id] || (draft[step.id] = { fold: false, extra: null });
+  const wrap = h('div', {}, h('div', { class: 'waitbox' }, '카드를 나눠 주는 중…'));
+  let unsub;
+  const api = frame(step, wrap, { onSubmit: () => {
+    if (!d.fold && d.extra == null) return toast('걸 피스를 고르거나 포기를 누르세요');
+    submit(step, d.fold ? { fold: true } : { extra: d.extra }, api);
+  }, dispose: () => unsub && unsub() });
+  unsub = db.on(roomPath(code, `assign/hilo${step.hand}/${pid}`), deal => {
+    if (wrap.dataset.ready) return;
+    if (!deal) { if (state.status !== 'wait') { wrap.innerHTML = ''; wrap.append(waitBox('관전', '피스가 없어서 이번 판은 관전해요.')); } return; }
+    wrap.dataset.ready = 1; wrap.innerHTML = '';
+    const maxExtra = C.hiloMaxExtra(me.pieces);
+    const bets = h('div', { class: 'bets', style: { flexWrap: 'wrap' } });
+    const opts = [{ label: '포기', fold: true }, ...Array.from({ length: maxExtra + 1 }, (_, e) => ({ label: `${1 + e}`, extra: e }))];
+    opts.forEach(o => {
+      const b = h('button', { class: 'bet' + ((o.fold && d.fold) || (!o.fold && !d.fold && d.extra === o.extra) ? ' on' : ''), style: o.fold ? { width: '110px', fontSize: '26px', borderColor: 'var(--red)', color: '#ffb3b3' } : {}, onclick: () => { d.fold = !!o.fold; d.extra = o.fold ? null : o.extra; [...bets.children].forEach(x => x.classList.toggle('on', x === b)); } }, o.label);
+      bets.append(b);
+    });
+    wrap.append(
+      h('div', { class: 'card center' }, h('div', { class: 'muted', style: { marginBottom: '10px' } }, '내 카드 (숨긴 카드는 나만 볼 수 있어요)'),
+        h('div', { class: 'hcards' }, hiloCard(deal[0], { hidden: true, label: '숨긴 카드' }), hiloCard(deal[1], { label: '공개' }), hiloCard(deal[2], { label: '공개' }), hiloCard(0, { unknown: true, label: '다음 공개' }))),
+      h('div', { class: 'card center', style: { marginTop: '12px' } },
+        h('div', { style: { fontWeight: 800, marginBottom: '10px' } }, `이번 판에 걸 피스 (참가비 포함, 내 피스 ${me.pieces ?? 0}개)`), bets,
+        h('div', { class: 'muted', style: { marginTop: '10px', fontSize: '15px' } }, '포기하면 참가비 1피스만 잃어요. 많이 걸수록 이겼을 때 판돈을 많이 가져가요.')));
+    api.setStatus(state.status);
+  });
+  return api;
+}
+function viewHiloBuild(step) {
+  const d = draft[step.id] || (draft[step.id] = { idx: [null, null, null, null], ops: [null, null, null], side: null, val: {} });
+  const wrap = h('div', {}, h('div', { class: 'waitbox' }, '카드를 불러오는 중…'));
+  let unsub;
+  const api = frame(step, wrap, { onSubmit: () => {
+    if (d.idx.some(v => v == null) || d.ops.some(v => v == null)) return toast('숫자 4장과 기호 3장을 모두 놓으세요');
+    if (!d.side) return toast('하이 또는 로우를 고르세요');
+    if (!d.val.w && !d.val.n) return toast('계산한 값을 쓰세요');
+    submit(step, { idx: d.idx, ops: d.ops, side: d.side, val: d.val }, api);
+  }, dispose: () => unsub && unsub() });
+  (async () => {
+    const [deal, bet] = await Promise.all([db.get(roomPath(code, `assign/hilo${step.hand}/${pid}`)), db.get(roomPath(code, `answers/hl${step.hand}a/${pid}`))]);
+    wrap.innerHTML = '';
+    if (!deal) { wrap.append(waitBox('관전', '이번 판은 관전해요.')); return; }
+    if (bet?.fold) { wrap.append(waitBox('포기', '이번 판은 포기했어요. TV로 결과를 지켜보세요.')); return; }
+    const nSlots = [0, 1, 2, 3].map(i => h('button', { class: 'slot', onclick: () => { d.idx[i] = null; paint(); } }));
+    const oSlots = [0, 1, 2].map(i => h('button', { class: 'slot op', onclick: () => { d.ops[i] = null; paint(); } }));
+    const expr = h('div', { class: 'dec-expr', style: { gap: '10px' } }, nSlots[0], oSlots[0], nSlots[1], oSlots[1], nSlots[2], oSlots[2], nSlots[3]);
+    const cardBtns = deal.map((n, i) => h('button', { class: 'ncard', onclick: () => { const k = d.idx.indexOf(null); if (k >= 0 && !d.idx.includes(i)) { d.idx[k] = i; paint(); beep('tick'); } } }, String(n)));
+    const opBtns = C.OPS.map(o => h('button', { class: 'ncard opcard', onclick: () => { const k = d.ops.indexOf(null); if (k >= 0 && !d.ops.includes(o)) { d.ops[k] = o; paint(); beep('tick'); } } }, o));
+    const sideRow = h('div', { class: 'choices', style: { maxWidth: '640px', margin: '0 auto' } },
+      ['high', 'low'].map(sd => { const b = h('button', { class: 'choice' + (d.side === sd ? ' on' : ''), onclick: () => { d.side = sd; [...sideRow.children].forEach(x => x.classList.toggle('on', x === b)); } }, sd === 'high' ? '하이 (20에 가깝게)' : '로우 (1에 가깝게)'); return b; }));
+    const w = numInput('num sm', 'numeric', d.val.w), n = numInput('num sm', 'numeric', d.val.n), dd = numInput('num sm', 'numeric', d.val.d);
+    [w, n, dd].forEach(x => x.addEventListener('input', () => d.val = { w: w.value, n: n.value, d: dd.value }));
+    function paint() {
+      nSlots.forEach((s, i) => { s.textContent = d.idx[i] == null ? '' : deal[d.idx[i]]; s.classList.toggle('filled', d.idx[i] != null); });
+      oSlots.forEach((s, i) => { s.textContent = d.ops[i] || ''; s.classList.toggle('filled', !!d.ops[i]); });
+      cardBtns.forEach((b, i) => b.classList.toggle('used', d.idx.includes(i)));
+      opBtns.forEach((b, i) => b.classList.toggle('used', d.ops.includes(C.OPS[i])));
+    }
+    wrap.append(
+      h('div', { class: 'card' }, expr,
+        h('div', { class: 'tray' }, cardBtns, h('span', { style: { width: '24px' } }), opBtns),
+        h('div', { class: 'muted center', style: { fontSize: '14px' } }, '숫자 4장은 모두, 기호는 4장 중 3장을 한 번씩 써요. ×, ÷를 먼저 계산해요. 칸을 누르면 지워져요.')),
+      h('div', { class: 'card', style: { marginTop: '12px' } }, sideRow,
+        h('div', { class: 'row', style: { justifyContent: 'center', marginTop: '14px', fontSize: '20px' } }, '계산한 값', h('span', { class: 'mixed' }, w, h('span', { class: 'fr' }, n, h('span', { class: 'bar' }), dd)))));
+    paint(); api.setStatus(state.status);
+  })();
   return api;
 }
 

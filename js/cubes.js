@@ -3,7 +3,7 @@ import * as THREE from './vendor/three.module.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { cubesFromGrid } from './content.js';
 
-const COLORS = [0xe8dcc2, 0xe0453a, 0x3a7be0]; // 기본, 빨강, 파랑
+const COLORS = [0xe8dcc2, 0x8e44ad, 0xf57c00]; // 기본, 보라, 주황
 
 export function cubeView(container, grid, opts = {}) {
   const cubes = cubesFromGrid(grid);

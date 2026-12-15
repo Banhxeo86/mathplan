@@ -64,3 +64,20 @@ export function circleBoard(canvas, opts = {}) {
 export function topGridHTML(grid) {
   return `<table class="topgrid">${grid.map(row => `<tr>${row.map(v => `<td class="${v ? 'on' : ''}">${v || ''}</td>`).join('')}</tr>`).join('')}<tr><td colspan="${grid[0].length}" class="front">앞</td></tr></table>`;
 }
+
+// 쌓기나무 조각 그림 (등각 투영 SVG)
+export function pieceSVG(cells, color = '#e8dcc2', size = 90) {
+  const s = 16;
+  const shade = (hex, f) => { const n = parseInt(hex.slice(1), 16); const r = Math.min(255, Math.round(((n >> 16) & 255) * f)), g = Math.min(255, Math.round(((n >> 8) & 255) * f)), b = Math.min(255, Math.round((n & 255) * f)); return `rgb(${r},${g},${b})`; };
+  const P = (x, y, z) => [(x * 1.0 - y * 0.5) * s, (x * 0.28 + y * 0.42) * s - z * s];
+  const sorted = cells.slice().sort((a, b) => (a[0] + a[1] + a[2]) - (b[0] + b[1] + b[2]) || a[2] - b[2]);
+  let polys = '', minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
+  const poly = (pts, fill) => { pts.forEach(([x, y]) => { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }); polys += `<polygon points="${pts.map(p => p.map(v => v.toFixed(1)).join(',')).join(' ')}" fill="${fill}" stroke="#2b2116" stroke-width="1"/>`; };
+  for (const [x, y, z] of sorted) {
+    poly([P(x, y, z + 1), P(x + 1, y, z + 1), P(x + 1, y + 1, z + 1), P(x, y + 1, z + 1)], shade(color, 1.15));
+    poly([P(x + 1, y, z), P(x + 1, y + 1, z), P(x + 1, y + 1, z + 1), P(x + 1, y, z + 1)], shade(color, 0.8));
+    poly([P(x, y + 1, z), P(x + 1, y + 1, z), P(x + 1, y + 1, z + 1), P(x, y + 1, z + 1)], shade(color, 0.95));
+  }
+  const pad = 3;
+  return `<svg viewBox="${minX - pad} ${minY - pad} ${maxX - minX + 2 * pad} ${maxY - minY + 2 * pad}" width="${size}" height="${size * 0.75}" xmlns="http://www.w3.org/2000/svg">${polys}</svg>`;
+}
