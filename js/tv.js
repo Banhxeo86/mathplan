@@ -1,6 +1,6 @@
 // TV 송출 화면 (교사용 컴퓨터에 연결된 교실 TV)
 import { getDB } from './db.js';
-import { $, h, qs, roomPath, fmtTime, sortPlayers, finalRanking, beep, assetExists, unlockAudio } from './common.js';
+import { $, h, qs, roomPath, fmtTime, sortPlayers, finalRanking, beep, assetExists, unlockAudio, fracHTML } from './common.js';
 import * as C from './content.js';
 import { viewsHTML, rotSVG } from './draw.js';
 import { cubeView } from './cubes.js';
@@ -131,7 +131,7 @@ function liveView(step) {
   if (step.kind === 'r1auc') {
     const cfg = C.R1_AUCTIONS[step.id];
     extra.append(h('div', { class: 'auc-grid' }, cfg.cards.map(c =>
-      h('div', { class: 'auc-card' }, h('span', { class: 'badge' }, `카드 ${c.id} · 보상 비공개`), h('div', { class: 'title' }, c.name), h('div', { class: 'desc' }, c.desc)))));
+      h('div', { class: 'auc-card' }, h('span', { class: 'badge' }, `카드 ${c.id} · 보상 비공개`), h('div', { class: 'title' }, c.name), h('div', { class: 'desc', html: fracHTML(c.desc) })))));
   }
   if (step.kind === 'r2view') {
     extra.append(h('div', { html: viewsHTML(C.R2_PUZZLES[step.id], 54) }));
@@ -144,7 +144,7 @@ function liveView(step) {
     const pr = C.R4_PROPS[step.id];
     const n = Math.max(1, Object.keys(players).length || settings.players || 8);
     extra.append(h('div', { class: 'card center', style: { maxWidth: '1000px', margin: '0 auto', padding: '26px' } },
-      h('div', { style: { fontSize: '58px', fontWeight: 900, color: 'var(--gold)' } }, pr.eq),
+      h('div', { style: { fontSize: '58px', fontWeight: 900, color: 'var(--gold)' }, html: fracHTML(pr.eq) }),
       h('div', { style: { fontSize: '30px', marginTop: '14px' } }, `공동 상금 ${n * pr.potPerPlayer}피스 · 폭발 한도: 합 ${Math.floor(n * pr.limitPerPlayer)} 이하`)));
   }
   if (step.kind === 'r5terr') {
@@ -174,7 +174,7 @@ function liveView(step) {
 function revealView(step) {
   const body = h('div', { class: 'tv-body', style: { justifyContent: 'flex-start', paddingTop: '10px' } });
   body.append(h('div', { class: 'tv-title', style: { fontSize: '44px' } }, step.title));
-  if (step.key) body.append(h('div', { class: 'keypanel', style: { fontSize: '28px' } }, '정답: ', step.key));
+  if (step.key) body.append(h('div', { class: 'keypanel', style: { fontSize: '28px' }, html: '정답: ' + fracHTML(step.key) }));
   if (step.hand) {
     body.append(hiloTable(step));
     app.append(h('div', { class: 'tv' }, header(step), body, chips()));

@@ -277,3 +277,9 @@ table.vgrid td.front { background: transparent; border: none; color: var(--gold)
 .ter-cell.bomb { border-color: var(--red); background: rgba(224, 85, 85, .14); color: #ff9e9e; }
 .ter-cell.in { background: rgba(95, 168, 232, .25); border-color: #5fa8e8; }
 .ter-cell.ctr { box-shadow: 0 0 0 3px #fff inset; }
+
+/* ---------- 교과서 세로 분수 표기 ---------- */
+.sfrac { display: inline-flex; align-items: center; vertical-align: middle; gap: 3px; margin: 0 2px; line-height: 1; }
+.sfrac .w { font-weight: 800; }
+.sfrac .f { display: inline-flex; flex-direction: column; align-items: center; font-size: .78em; font-weight: 800; line-height: 1.05; }
+.sfrac .f .b { width: 100%; min-width: 14px; height: 2px; background: currentColor; margin: 2px 0; border-radius: 1px; }

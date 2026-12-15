@@ -16,6 +16,11 @@ export function h(tag, attrs = {}, ...kids) {
 }
 export const qs = (k) => new URLSearchParams(location.search).get(k);
 export const roomPath = (code, sub = '') => `rooms/${code}${sub ? '/' + sub : ''}`;
+export function fracHTML(str) {
+  const esc = String(str ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  return esc.replace(/(?:(\d+)\s*과\s*)?(\d+)\/(\d+)/g, (_, w, n, d) =>
+    `<span class="sfrac">${w ? `<span class="w">${w}</span>` : ''}<span class="f"><span>${n}</span><span class="b"></span><span>${d}</span></span></span>`);
+}
 export function fmtTime(ms) {
   if (ms == null) return '';
   const s = Math.max(0, Math.ceil(ms / 1000));

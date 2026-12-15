@@ -2,7 +2,7 @@
 import { getDB, isDemo } from './db.js';
 const store = isDemo ? sessionStorage : localStorage;
 import { DEFAULTS } from './config.js';
-import { $, h, qs, roomPath, fmtTime, finalRanking, beep, unlockAudio, toast, bgImage } from './common.js';
+import { $, h, qs, roomPath, fmtTime, finalRanking, beep, unlockAudio, toast, bgImage, fracHTML } from './common.js';
 import * as C from './content.js';
 import { viewsHTML, rotSVG } from './draw.js';
 import { cubeView } from './cubes.js';
@@ -132,7 +132,7 @@ function showResult(step) {
     h('div', { class: 'pts', style: { color: pts > 0 ? 'var(--gold)' : pts < 0 ? 'var(--red)' : 'var(--muted)' } }, pts > 0 ? `+${pts}` : String(pts)),
     h('div', { style: { fontSize: '20px', fontWeight: 800 } }, r ? (step.kind === 'hiloBuild' ? (r.win ? (r.win === 'high' ? '하이 승리!' : '로우 승리!') : (r.why === '관전' ? '관전' : '이번 판은 졌어요')) : (r.ok ? '정답!' : '아쉬워요')) : '채점 중…'),
     r?.why ? h('div', { class: 'muted', style: { marginTop: '6px' } }, r.why) : null,
-    step.key ? h('div', { class: 'keybox' }, '정답: ', step.key) : null));
+    step.key ? h('div', { class: 'keybox', html: '정답: ' + fracHTML(step.key) }) : null));
   if (r && !box._beeped) { box._beeped = true; beep(pts > 0 ? 'good' : 'bad'); }
 }
 
@@ -213,7 +213,7 @@ function viewR1Auc(step) {
     const btn = h('button', {
       class: 'auc-card' + (d.cardId === c.id ? ' on' : ''),
       onclick: () => { d.cardId = c.id; [...grid.children].forEach(x => x.classList.remove('on')); btn.classList.add('on'); beep('tick'); }
-    }, h('span', { class: 'badge' }, `카드 ${c.id} · 보상 비공개`), h('div', { class: 'title' }, c.name), h('div', { class: 'desc' }, c.desc));
+    }, h('span', { class: 'badge' }, `카드 ${c.id} · 보상 비공개`), h('div', { class: 'title' }, c.name), h('div', { class: 'desc', html: fracHTML(c.desc) }));
     grid.append(btn);
   });
   const w = numInput('num sm', 'numeric', d.ans.w), n = numInput('num sm', 'numeric', d.ans.n), dd = numInput('num sm', 'numeric', d.ans.d);
@@ -329,7 +329,7 @@ function viewR4Greedy(step) {
   const body = h('div', {},
     h('div', { class: 'card center' },
       h('div', { class: 'muted' }, '1단계. 비례식을 풀어야 배분에 참가할 수 있어요'),
-      h('div', { style: { fontSize: '34px', fontWeight: 900, margin: '10px 0', color: 'var(--gold)' } }, pr.eq),
+      h('div', { style: { fontSize: '34px', fontWeight: 900, margin: '10px 0', color: 'var(--gold)' }, html: fracHTML(pr.eq) }),
       h('label', { class: 'row', style: { justifyContent: 'center', fontSize: '22px' } }, '□ =', eqIn)),
     h('div', { class: 'card center', style: { marginTop: '12px' } },
       h('div', { style: { fontWeight: 800, fontSize: '20px' } }, `2단계. 공동 상금 ${pot}피스 (폭발 한도: 합 ${limit} 이하)`),
