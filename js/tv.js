@@ -2,7 +2,7 @@
 import { getDB } from './db.js';
 import { $, h, qs, roomPath, fmtTime, sortPlayers, finalRanking, beep, assetExists, unlockAudio } from './common.js';
 import * as C from './content.js';
-import { viewsHTML, landSVG, rotSVG } from './draw.js';
+import { viewsHTML, rotSVG } from './draw.js';
 import { cubeView } from './cubes.js';
 
 const app = $('#app');
@@ -131,7 +131,7 @@ function liveView(step) {
   if (step.kind === 'r1auc') {
     const cfg = C.R1_AUCTIONS[step.id];
     extra.append(h('div', { class: 'auc-grid' }, cfg.cards.map(c =>
-      h('div', { class: 'auc-card' }, h('span', { class: 'badge' }, `카드 ${c.id} · 보상 ${c.reward}피스`), h('div', { class: 'title' }, c.name), h('div', { class: 'desc' }, c.desc)))));
+      h('div', { class: 'auc-card' }, h('span', { class: 'badge' }, `카드 ${c.id} · 보상 비공개`), h('div', { class: 'title' }, c.name), h('div', { class: 'desc' }, c.desc)))));
   }
   if (step.kind === 'r2view') {
     extra.append(h('div', { html: viewsHTML(C.R2_PUZZLES[step.id], 54) }));
@@ -147,9 +147,15 @@ function liveView(step) {
       h('div', { style: { fontSize: '58px', fontWeight: 900, color: 'var(--gold)' } }, pr.eq),
       h('div', { style: { fontSize: '30px', marginTop: '14px' } }, `공동 상금 ${n * pr.potPerPlayer}피스 · 폭발 한도: 합 ${Math.floor(n * pr.limitPerPlayer)} 이하`)));
   }
-  if (step.kind === 'r5land') {
-    extra.append(h('div', { class: 'auc-grid' }, C.R5_LANDS[step.id].map(l =>
-      h('div', { class: 'auc-card' }, h('span', { class: 'badge' }, `보상 ${l.reward}피스`), h('div', { html: landSVG(l, 150) }), h('div', { class: 'title' }, l.name), h('div', { class: 'desc' }, l.desc)))));
+  if (step.kind === 'r5terr') {
+    const bd = C.R5_BOARDS[step.id];
+    extra.append(h('div', { class: 'row', style: { justifyContent: 'center', gap: '40px', alignItems: 'center' } },
+      h('div', { class: 'ter-board', style: { margin: 0, width: '440px' } }, bd.grid.flatMap(row => row.map(v =>
+        h('div', { class: 'ter-cell' + (v > 0 ? ' gem' : v < 0 ? ' bomb' : '') }, v > 0 ? `+${v}` : v < 0 ? String(v) : '·')))),
+      h('div', { class: 'card col', style: { minWidth: '340px', fontSize: '26px' } },
+        h('b', { class: 'gold', style: { fontSize: '28px' } }, '선택 가능한 원 (1칸 = 1 cm)'),
+        bd.circles.map(c => h('div', {}, `• ${c.name}: ${c.clue}`)),
+        h('div', { class: 'muted', style: { fontSize: '20px', marginTop: '8px' } }, '다른 친구의 원과 겹친 칸은 상쇄됩니다!'))));
   }
   if (step.kind === 'r6net') {
     extra.append(h('div', { class: 'row', style: { justifyContent: 'center', gap: '30px', alignItems: 'flex-start' } },

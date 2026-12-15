@@ -4,7 +4,7 @@ const store = isDemo ? sessionStorage : localStorage;
 import { DEFAULTS } from './config.js';
 import { $, h, qs, roomPath, fmtTime, finalRanking, beep, unlockAudio, toast, bgImage } from './common.js';
 import * as C from './content.js';
-import { viewsHTML, landSVG, rotSVG } from './draw.js';
+import { viewsHTML, rotSVG } from './draw.js';
 import { cubeView } from './cubes.js';
 
 const app = $('#app');
@@ -175,7 +175,7 @@ function buildStep(step) {
     case 'r2view': return viewR2View(step);
     case 'r3vault': return viewR3Vault(step);
     case 'r4greedy': return viewR4Greedy(step);
-    case 'r5land': return viewR5Land(step);
+    case 'r5terr': return viewR5Terr(step);
     case 'r6net': return viewR6Net(step);
     case 'r6rot': return viewR6Rot(step);
     case 'revive': return viewRevive(step);
@@ -213,7 +213,7 @@ function viewR1Auc(step) {
     const btn = h('button', {
       class: 'auc-card' + (d.cardId === c.id ? ' on' : ''),
       onclick: () => { d.cardId = c.id; [...grid.children].forEach(x => x.classList.remove('on')); btn.classList.add('on'); beep('tick'); }
-    }, h('span', { class: 'badge' }, `카드 ${c.id} · 보상 ${c.reward}피스`), h('div', { class: 'title' }, c.name), h('div', { class: 'desc' }, c.desc));
+    }, h('span', { class: 'badge' }, `카드 ${c.id} · 보상 비공개`), h('div', { class: 'title' }, c.name), h('div', { class: 'desc' }, c.desc));
     grid.append(btn);
   });
   const w = numInput('num sm', 'numeric', d.ans.w), n = numInput('num sm', 'numeric', d.ans.n), dd = numInput('num sm', 'numeric', d.ans.d);
@@ -343,30 +343,53 @@ function viewR4Greedy(step) {
   return api;
 }
 
-// ---------- R5. 복합 도형 영토 경매 ----------
-function viewR5Land(step) {
-  const lands = C.R5_LANDS[step.id];
-  const d = draft[step.id] || (draft[step.id] = { landId: null, area: '', bet: 0 });
-  const grid = h('div', { class: 'auc-grid' });
-  lands.forEach(l => {
+// ---------- R5. 원형 영토 땅따먹기 ----------
+function viewR5Terr(step) {
+  const bd = C.R5_BOARDS[step.id];
+  const d = draft[step.id] || (draft[step.id] = { circleId: null, radius: '', r: null, c: null });
+  const cRow = h('div', { class: 'choices', style: { maxWidth: '640px', margin: '0 auto 12px' } });
+  const radIn = numInput('num sm', 'decimal', d.radius);
+  const cells = [];
+  const board = h('div', { class: 'ter-board' });
+  const paintBoard = () => {
+    const rad = Number(d.radius);
+    const cov = (d.r != null && d.c != null && rad > 0 && rad <= 4) ? new Set(C.coveredCells(d.r, d.c, rad)) : new Set();
+    cells.forEach((b, idx) => {
+      const r = Math.floor(idx / 5), c = idx % 5;
+      b.classList.toggle('in', cov.has(`${r},${c}`));
+      b.classList.toggle('ctr', d.r === r && d.c === c);
+    });
+  };
+  bd.circles.forEach(cir => {
     const b = h('button', {
-      class: 'auc-card' + (d.landId === l.id ? ' on' : ''),
-      onclick: () => { d.landId = l.id; [...grid.children].forEach(x => x.classList.remove('on')); b.classList.add('on'); beep('tick'); }
-    }, h('span', { class: 'badge' }, `보상 ${l.reward}피스`), h('div', { html: landSVG(l, 120) }), h('div', { class: 'title' }, l.name), h('div', { class: 'desc' }, l.desc));
-    grid.append(b);
+      class: 'choice' + (d.circleId === cir.id ? ' on' : ''),
+      onclick: () => { d.circleId = cir.id; [...cRow.children].forEach(x => x.classList.toggle('on', x === b)); beep('tick'); }
+    }, `${cir.name} (${cir.clue})`);
+    cRow.append(b);
   });
-  const areaIn = numInput('num', 'decimal', d.area);
-  areaIn.addEventListener('input', () => d.area = areaIn.value);
+  radIn.addEventListener('input', () => { d.radius = radIn.value; paintBoard(); });
+  bd.grid.forEach((row, r) => row.forEach((v, c) => {
+    const cls = v > 0 ? ' gem' : v < 0 ? ' bomb' : '';
+    const b = h('button', {
+      class: 'ter-cell' + cls,
+      onclick: () => { d.r = r; d.c = c; paintBoard(); beep('tick'); }
+    }, v > 0 ? `+${v}` : v < 0 ? String(v) : '·');
+    cells.push(b); board.append(b);
+  }));
   const body = h('div', {},
-    grid,
     h('div', { class: 'card center' },
-      h('div', { style: { fontWeight: 800, marginBottom: '8px' } }, '고른 땅의 넓이를 계산하세요 (원주율 3.14)'),
-      h('label', { class: 'row', style: { justifyContent: 'center', fontSize: '22px' } }, '넓이', areaIn, 'cm²')),
-    betPicker(3, d.bet, v => d.bet = v, '입찰 피스'));
+      h('div', { style: { fontWeight: 800, marginBottom: '8px' } }, '1단계. 사용할 원과 반지름 계산 (원주율 3.14, 1칸 = 1 cm)'),
+      cRow,
+      h('label', { class: 'row', style: { justifyContent: 'center', fontSize: '20px' } }, '반지름', radIn, 'cm')),
+    h('div', { class: 'card center', style: { marginTop: '12px' } },
+      h('div', { style: { fontWeight: 800 } }, '2단계. 보드에서 원의 중심 칸을 누르세요 (남과 겹친 칸은 상쇄!)'),
+      board));
+  paintBoard();
   const api = frame(step, body, { onSubmit: () => {
-    if (!d.landId) return toast('입찰할 땅을 고르세요');
-    if (!areaIn.value) return toast('넓이를 입력하세요');
-    submit(step, { landId: d.landId, area: areaIn.value, bet: d.bet }, api);
+    if (!d.circleId) return toast('사용할 원을 고르세요');
+    if (!radIn.value) return toast('반지름을 입력하세요');
+    if (d.r == null || d.c == null) return toast('보드에서 중심 칸을 누르세요');
+    submit(step, { circleId: d.circleId, radius: radIn.value, r: d.r, c: d.c }, api);
   } });
   return api;
 }

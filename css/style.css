@@ -243,10 +243,10 @@ table.data th, table.data td { border-bottom: 1px solid var(--line); padding: 6p
 .auc-card.on { border-color: var(--gold); background: rgba(244, 213, 141, .14); box-shadow: 0 0 18px rgba(244, 213, 141, .28); }
 .auc-card .badge { background: rgba(244, 213, 141, .16); color: var(--gold); font-weight: 800; font-size: 13px; padding: 3px 10px; border-radius: 999px; }
 .auc-card .title { font-size: 20px; font-weight: 900; }
-.auc-card .desc { font-size: 16px; color: var(--muted); }
+.auc-card .desc { font-size: 16px; color: var(--muted); background: transparent; padding: 0; border-radius: 0; }
 .tv .auc-card { padding: 18px; }
 .tv .auc-card .title { font-size: 28px; }
-.tv .auc-card .desc { font-size: 22px; color: var(--text); }
+.tv .auc-card .desc { font-size: 22px; color: var(--text); background: transparent; padding: 0; }
 .tv .auc-card .badge { font-size: 18px; }
 
 .views3 { display: flex; justify-content: center; gap: 28px; flex-wrap: wrap; margin: 14px 0; }
@@ -268,3 +268,12 @@ table.vgrid td.front { background: transparent; border: none; color: var(--gold)
 .net-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 12px 0; }
 @media (max-width: 720px) { .net-wrap { grid-template-columns: 1fr; } }
 .net-col { display: flex; flex-direction: column; gap: 8px; }
+
+.ter-board { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; max-width: 380px; margin: 12px auto; }
+.tv .ter-board { max-width: 480px; gap: 8px; }
+.ter-cell { aspect-ratio: 1; border-radius: 10px; border: 2px solid var(--line); background: #18141f; color: var(--text); font-weight: 900; font-size: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; position: relative; transition: .12s; }
+.tv .ter-cell { font-size: 24px; cursor: default; }
+.ter-cell.gem { border-color: var(--gold2); background: rgba(244, 213, 141, .12); color: var(--gold); }
+.ter-cell.bomb { border-color: var(--red); background: rgba(224, 85, 85, .14); color: #ff9e9e; }
+.ter-cell.in { background: rgba(95, 168, 232, .25); border-color: #5fa8e8; }
+.ter-cell.ctr { box-shadow: 0 0 0 3px #fff inset; }
